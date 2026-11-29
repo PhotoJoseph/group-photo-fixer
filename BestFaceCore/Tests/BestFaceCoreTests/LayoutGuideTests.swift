@@ -119,6 +119,20 @@ final class LayoutGuideTests: XCTestCase {
         XCTAssertEqual(face, Rect2D(x: 25, y: 25, width: 50, height: 50))
     }
 
+    func testZoomCentersAFaceAndEnlargesIt() {
+        let face = Rect2D(x: 100, y: 80, width: 40, height: 50)
+        let zoom = LayoutGuide.zoomOntoFace(face: face, containerWidth: 200, containerHeight: 200)
+        XCTAssertEqual(zoom.scale, 200 / 90, accuracy: 0.001)
+        XCTAssertEqual(zoom.offsetX, (100 - 120) * zoom.scale, accuracy: 0.001)
+        XCTAssertEqual(zoom.offsetY, (100 - 105) * zoom.scale, accuracy: 0.001)
+    }
+
+    func testZoomDoesNotShrinkAFaceThatAlreadyFillsTheWindow() {
+        let face = Rect2D(x: 0, y: 0, width: 200, height: 200)
+        let zoom = LayoutGuide.zoomOntoFace(face: face, containerWidth: 200, containerHeight: 200)
+        XCTAssertEqual(zoom, .identity)
+    }
+
     func testAspectFitOfNothingIsEmpty() {
         XCTAssertEqual(
             LayoutGuide.aspectFit(imageWidth: 0, imageHeight: 10, containerWidth: 10, containerHeight: 10),

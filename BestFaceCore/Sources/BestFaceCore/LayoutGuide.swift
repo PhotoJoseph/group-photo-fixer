@@ -6,6 +6,15 @@ import Foundation
 /// iPhone Duo's hinge, when it is partly open, is passed in as `division`
 /// and the panes stay off that gap. A flat window — folded shut, fully open,
 /// iPad, or split view — uses the window size and the horizontal size class.
+/// How far the review photo is zoomed, and how it is slid, so a face sits in the middle.
+struct PhotoZoom: Equatable, Sendable {
+    var scale: Double
+    var offsetX: Double
+    var offsetY: Double
+
+    static let identity = PhotoZoom(scale: 1, offsetX: 0, offsetY: 0)
+}
+
 struct LayoutFrames: Equatable, Sendable {
     var photo: Rect2D
     var panel: Rect2D
@@ -78,6 +87,19 @@ enum LayoutGuide {
             y: (containerHeight - fittedHeight) / 2,
             width: fittedWidth,
             height: fittedHeight
+        )
+    }
+
+    /// Enlarges a face box (already in view points, top-left) until it fills the window,
+    /// and slides it to the center. Scale never goes below 1.
+    static func zoomOntoFace(face: Rect2D, containerWidth: Double, containerHeight: Double) -> PhotoZoom {
+        guard face.width > 1, face.height > 1, containerWidth > 1, containerHeight > 1 else { return .identity }
+        let scale = min(containerWidth / (face.width * 1.8), containerHeight / (face.height * 1.8))
+        let clamped = min(5, max(1, scale))
+        return PhotoZoom(
+            scale: clamped,
+            offsetX: (containerWidth / 2 - face.midX) * clamped,
+            offsetY: (containerHeight / 2 - face.midY) * clamped
         )
     }
 
