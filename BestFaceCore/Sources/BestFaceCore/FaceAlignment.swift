@@ -410,6 +410,117 @@ private struct Normalizer {
     }
 }
 
+/// The same facial points in one photo, in pixels. Missing parts stay nil so two
+/// photos are compared only on the points both of them actually have.
+struct FaceLandmarkMap: Equatable, Sendable {
+    var leftEye: Point2D?
+    var rightEye: Point2D?
+    var nose: Point2D?
+    var mouthLeft: Point2D?
+    var mouthRight: Point2D?
+    var mouthBottom: Point2D?
+    var mouthCenter: Point2D?
+    /// Jaw from one temple, under the chin, to the other temple. Empty when unknown.
+    var jaw: [Point2D]
+    var foreheadLeft: Point2D?
+    var foreheadCenter: Point2D?
+    var foreheadRight: Point2D?
+
+    static let empty = FaceLandmarkMap(
+        leftEye: nil, rightEye: nil, nose: nil,
+        mouthLeft: nil, mouthRight: nil, mouthBottom: nil, mouthCenter: nil,
+        jaw: [], foreheadLeft: nil, foreheadCenter: nil, foreheadRight: nil
+    )
+
+    /// Points in the same order, kept only where both faces have that point.
+    func correspondence(with destination: FaceLandmarkMap) -> (source: [Point2D], destination: [Point2D]) {
+        var sourcePoints: [Point2D] = []
+        var destinationPoints: [Point2D] = []
+        func add(_ source: Point2D?, _ target: Point2D?) {
+            guard let source, let target else { return }
+            sourcePoints.append(source)
+            destinationPoints.append(target)
+        }
+        add(leftEye, destination.leftEye)
+        add(rightEye, destination.rightEye)
+        add(nose, destination.nose)
+        add(mouthLeft, destination.mouthLeft)
+        add(mouthRight, destination.mouthRight)
+        add(mouthBottom, destination.mouthBottom)
+        add(mouthCenter, destination.mouthCenter)
+        let jawCount = min(jaw.count, destination.jaw.count)
+        if jawCount >= 5 {
+            for index in 0..<jawCount {
+                sourcePoints.append(jaw[index])
+                destinationPoints.append(destination.jaw[index])
+            }
+        }
+        add(foreheadLeft, destination.foreheadLeft)
+        add(foreheadCenter, destination.foreheadCenter)
+        add(foreheadRight, destination.foreheadRight)
+        return (sourcePoints, destinationPoints)
+    }
+
+    /// Jaw plus a forehead so the mask covers the whole face, not only the chin.
+    func maskContour() -> [Point2D] {
+        guard jaw.count >= 3, let foreheadLeft, let foreheadCenter, let foreheadRight else { return jaw }
+        var contour = jaw
+        if jaw[jaw.count - 1].distance(to: foreheadRight) <= jaw[jaw.count - 1].distance(to: foreheadLeft) {
+            contour.append(foreheadRight)
+            contour.append(foreheadCenter)
+            contour.append(foreheadLeft)
+        } else {
+            contour.append(foreheadLeft)
+            contour.append(foreheadCenter)
+            contour.append(foreheadRight)
+        }
+        return contour
+    }
+
+    static func forehead(leftEye: Point2D, rightEye: Point2D, nose: Point2D?) -> (left: Point2D, center: Point2D, right: Point2D) {
+        let mid = Point2D(x: (leftEye.x + rightEye.x) / 2, y: (leftEye.y + rightEye.y) / 2)
+        let span = max(leftEye.distance(to: rightEye), 1)
+        let nosePoint = nose ?? Point2D(x: mid.x, y: mid.y - span)
+        var upX = mid.x - nosePoint.x
+        var upY = mid.y - nosePoint.y
+        let upLength = max((upX * upX + upY * upY).squareRoot(), 1)
+        upX /= upLength
+        upY /= upLength
+        let center = Point2D(x: mid.x + upX * span * 0.95, y: mid.y + upY * span * 0.95)
+        let acrossX = (rightEye.x - leftEye.x) / span
+        let acrossY = (rightEye.y - leftEye.y) / span
+        return (
+            Point2D(x: center.x - acrossX * span * 0.55, y: center.y - acrossY * span * 0.55),
+            center,
+            Point2D(x: center.x + acrossX * span * 0.55, y: center.y + acrossY * span * 0.55)
+        )
+    }
+
+    static func resample(_ points: [Point2D], count: Int) -> [Point2D] {
+        guard points.count >= 2, count >= 2 else { return points }
+        var lengths = [0.0]
+        for index in 1..<points.count {
+            lengths.append(lengths[index - 1] + points[index].distance(to: points[index - 1]))
+        }
+        let total = lengths[lengths.count - 1]
+        guard total > 1e-6 else { return Array(repeating: points[0], count: count) }
+        var samples: [Point2D] = []
+        for step in 0..<count {
+            let target = total * Double(step) / Double(count - 1)
+            var index = 1
+            while index < lengths.count - 1 && lengths[index] < target {
+                index += 1
+            }
+            let span = lengths[index] - lengths[index - 1]
+            let t = span > 1e-9 ? (target - lengths[index - 1]) / span : 0
+            let start = points[index - 1]
+            let end = points[index]
+            samples.append(Point2D(x: start.x + (end.x - start.x) * t, y: start.y + (end.y - start.y) * t))
+        }
+        return samples
+    }
+}
+
 enum LinearEquations {
     static func solve(_ matrix: [[Double]], _ rightHand: [Double]) -> [Double]? {
         let count = rightHand.count

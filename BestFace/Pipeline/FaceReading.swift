@@ -11,6 +11,8 @@ struct ReadFace: Sendable {
     var eyeSpacing: Double?
     /// Feather-mask ellipse in this photo's pixels. Same bottom-left space as Core Image.
     var pixelEllipse: Rect2D
+    /// Eyes, nose, mouth, jaw, and forehead in this photo's pixels. Y grows upward.
+    var landmarks: FaceLandmarkMap
 }
 
 enum FaceReading {
@@ -56,18 +58,25 @@ enum FaceReading {
             let ellipse = pixel.insetBy(dx: pixel.width * 0.08, dy: pixel.height * 0.05)
             guard ellipse.width > 2, ellipse.height > 2 else { return nil }
 
+            let eyeSpacing = LandmarkGeometry.eyeSpacing(
+                leftEye: points(regions?.leftEye),
+                rightEye: points(regions?.rightEye)
+            )
             return ReadFace(
                 visionBox: vision,
                 score: FaceScoring.score(measurements),
-                eyeSpacing: LandmarkGeometry.eyeSpacing(
-                    leftEye: points(regions?.leftEye),
-                    rightEye: points(regions?.rightEye)
-                ),
+                eyeSpacing: eyeSpacing,
                 pixelEllipse: Rect2D(
                     x: Double(ellipse.minX),
                     y: Double(ellipse.minY),
                     width: Double(ellipse.width),
                     height: Double(ellipse.height)
+                ),
+                landmarks: landmarkMap(
+                    regions: regions,
+                    box: vision,
+                    pixelWidth: pixelWidth,
+                    pixelHeight: pixelHeight
                 )
             )
         }
@@ -154,9 +163,62 @@ enum FaceReading {
                     y: Double(ellipse.minY),
                     width: Double(ellipse.width),
                     height: Double(ellipse.height)
-                )
+                ),
+                landmarks: .empty
             )
         }
+    }
+
+    /// Turns Vision's face-box points into pixels that line up with Core Image.
+    private static func landmarkMap(
+        regions: VNFaceLandmarks2D?,
+        box: Rect2D,
+        pixelWidth: Double,
+        pixelHeight: Double
+    ) -> FaceLandmarkMap {
+        func pixels(_ normalized: [Point2D]) -> [Point2D] {
+            normalized.map { point in
+                Point2D(
+                    x: (box.x + point.x * box.width) * pixelWidth,
+                    y: (box.y + point.y * box.height) * pixelHeight
+                )
+            }
+        }
+        let leftEyePoints = pixels(points(regions?.leftEye))
+        let rightEyePoints = pixels(points(regions?.rightEye))
+        let leftEye = LandmarkGeometry.center(leftEyePoints)
+        let rightEye = LandmarkGeometry.center(rightEyePoints)
+        let nosePoints = pixels(points(regions?.nose))
+        let noseCrest = pixels(points(regions?.noseCrest))
+        let nose = nosePoints.min(by: { $0.y < $1.y }) ?? noseCrest.last
+        let lips = pixels(points(regions?.outerLips))
+        let mouthLeft = lips.min(by: { $0.x < $1.x })
+        let mouthRight = lips.max(by: { $0.x < $1.x })
+        let mouthBottom = lips.min(by: { $0.y < $1.y })
+        let mouthCenter = LandmarkGeometry.center(lips)
+        let jaw = FaceLandmarkMap.resample(pixels(points(regions?.faceContour)), count: 8)
+        var foreheadLeft: Point2D?
+        var foreheadCenter: Point2D?
+        var foreheadRight: Point2D?
+        if let leftEye, let rightEye {
+            let forehead = FaceLandmarkMap.forehead(leftEye: leftEye, rightEye: rightEye, nose: nose)
+            foreheadLeft = forehead.left
+            foreheadCenter = forehead.center
+            foreheadRight = forehead.right
+        }
+        return FaceLandmarkMap(
+            leftEye: leftEye,
+            rightEye: rightEye,
+            nose: nose,
+            mouthLeft: mouthLeft,
+            mouthRight: mouthRight,
+            mouthBottom: mouthBottom,
+            mouthCenter: mouthCenter,
+            jaw: jaw.count >= 5 ? jaw : [],
+            foreheadLeft: foreheadLeft,
+            foreheadCenter: foreheadCenter,
+            foreheadRight: foreheadRight
+        )
     }
 
     private static func smileAndBlinkFeatures(in image: CGImage) -> [CIFaceFeature] {

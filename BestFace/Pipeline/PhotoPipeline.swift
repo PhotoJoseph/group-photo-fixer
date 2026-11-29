@@ -148,20 +148,9 @@ enum PhotoPipeline {
         }
         guard let base = BestBaseSelector.selectBase(scores: scores) else { throw PipelineError.noFaces }
 
-        var toBase: [simd_float3x3] = []
-        for warp in toReference {
-            if let combined = ImageAlignment.shotToBase(shot: warp, base: toReference[base]) {
-                toBase.append(combined)
-            } else {
-                alignmentFailures += 1
-                toBase.append(ImageAlignment.identity)
-            }
-        }
-
-        var anchors: [Int: BaseFaceAnchor] = [:]
-        var regions: [SwapRegion] = []
+        var swaps: [PreparedSwap] = []
         var usable = scores
-        let baseSize = CGSize(width: CGFloat(images[base].width), height: CGFloat(images[base].height))
+        var poorMatches = 0
 
         for person in matched {
             guard let baseFaceIndex = person.appearance[base] else {
@@ -170,29 +159,33 @@ enum PhotoPipeline {
                 }
                 continue
             }
-            let baseEllipse = faces[base][baseFaceIndex].pixelEllipse
-            let anchor = BaseFaceAnchor(center: baseEllipse.center, width: baseEllipse.width)
-            anchors[person.id] = anchor
-
+            let baseFace = faces[base][baseFaceIndex]
             for (shot, faceIndex) in person.appearance where shot != base {
-                let ellipse = ImageAlignment.transformedEllipse(faces[shot][faceIndex].pixelEllipse, by: toBase[shot])
-                if FaceCompositor.regionIsUsable(ellipse, near: anchor, imageSize: baseSize) {
-                    regions.append(SwapRegion(personID: person.id, shotIndex: shot, ellipse: ellipse))
+                let donorFace = faces[shot][faceIndex]
+                let prepared = prepareSwap(
+                    personID: person.id,
+                    shot: shot,
+                    donor: donorFace,
+                    baseFace: baseFace,
+                    sourceImage: images[shot],
+                    baseImage: images[base]
+                )
+                if prepared.acceptable {
+                    swaps.append(prepared)
                 } else {
+                    poorMatches += 1
                     usable[shot][person.id] = nil
+                    swaps.append(prepared)
                 }
             }
         }
 
         let choices = BestBaseSelector.bestShotPerPerson(scores: usable)
-        let homographies = toBase.map { Homography(matrix: $0) }
         progress("Blending the best faces…")
         guard let rendered = FaceCompositor.render(
             images: images,
             baseIndex: base,
-            homographies: homographies,
-            regions: regions,
-            anchors: anchors,
+            swaps: swaps,
             choices: choices
         ) else {
             throw PipelineError.noFaces
@@ -207,12 +200,20 @@ enum PhotoPipeline {
             }
 
         let people = visible.map { person -> ReviewPerson in
-            let hotspot = topLeftNormalized(faces[base][person.appearance[base]!].visionBox)
+            let baseFace = faces[base][person.appearance[base]!]
+            let hotspot = topLeftNormalized(baseFace.visionBox)
+            let previewWindow = paddedFaceBox(baseFace.pixelEllipse, image: images[base])
             let versions = person.appearance.keys.sorted().map { shot -> FaceVersion in
                 let face = faces[shot][person.appearance[shot]!]
-                let crop = paddedFaceCrop(topLeftNormalized(face.visionBox))
-                let thumbnail = ImageCoding.cropThumbnail(images[shot], normalizedTopLeft: crop, maxPixel: 200) ?? Data()
-                let canUse = shot == base || regions.contains { $0.personID == person.id && $0.shotIndex == shot }
+                let swap = swaps.first { $0.personID == person.id && $0.shotIndex == shot }
+                let thumbnail = alignedFaceThumbnail(
+                    image: images[shot],
+                    window: previewWindow,
+                    homography: swap?.homography ?? .identity,
+                    mesh: swap?.mesh ?? [],
+                    placement: swap?.placement ?? .identity
+                )
+                let canUse = shot == base || swap?.acceptable == true
                 return FaceVersion(
                     shotIndex: shot,
                     score: face.score,
@@ -239,17 +240,15 @@ enum PhotoPipeline {
         if alignmentFailures > 0 {
             notes.append("Some shots could not be lined up, so those faces stayed as they are.")
         }
-        if rendered.skippedSwaps > 0 {
-            notes.append("A face that didn't land in the right place was left unchanged.")
+        if poorMatches > 0 || rendered.skippedSwaps > 0 {
+            notes.append("A face that could not be lined up on the group was left as it is in the base photo.")
         }
 
         return PipelineOutput(
             plan: CompositingPlan(
                 shotJPEGs: shotJPEGs,
                 baseIndex: base,
-                homographiesToBase: homographies,
-                regions: regions,
-                baseFaces: anchors
+                swaps: swaps
             ),
             people: people,
             shots: shots,
@@ -259,6 +258,87 @@ enum PhotoPipeline {
             resultJPEG: rendered.jpeg,
             note: notes.isEmpty ? nil : notes.joined(separator: " ")
         )
+    }
+
+    private static func prepareSwap(
+        personID: Int,
+        shot: Int,
+        donor: ReadFace,
+        baseFace: ReadFace,
+        sourceImage: CGImage,
+        baseImage: CGImage
+    ) -> PreparedSwap {
+        let pair = donor.landmarks.correspondence(with: baseFace.landmarks)
+        let fitted = FaceAlignmentMath.align(from: pair.source, to: pair.destination)
+        let homography: Homography2D
+        let mesh: [MeshTriangle]
+        let residual: Double
+        if let fitted, pair.source.count >= 3 {
+            homography = fitted.homography
+            mesh = FaceAlignmentMath.mesh(source: pair.source, destination: pair.destination)
+            residual = fitted.residual
+        } else {
+            let boxFit = FaceAlignmentMath.similarityMatching(
+                sourceBox: donor.pixelEllipse,
+                to: baseFace.pixelEllipse
+            )
+            homography = boxFit.asHomography
+            mesh = []
+            residual = 0
+        }
+        let placement = FaceBlend.refinedPlacement(
+            source: sourceImage,
+            base: baseImage,
+            homography: homography,
+            mesh: mesh,
+            destinationBox: baseFace.pixelEllipse
+        )
+        let acceptable: Bool
+        if pair.source.count >= 3 {
+            acceptable = FaceAlignmentMath.isReliable(residual: residual, faceWidth: baseFace.pixelEllipse.width)
+        } else {
+            let scale = baseFace.pixelEllipse.width / max(donor.pixelEllipse.width, 1)
+            acceptable = scale > 0.35 && scale < 3
+        }
+        let contour = baseFace.landmarks.maskContour()
+        return PreparedSwap(
+            personID: personID,
+            shotIndex: shot,
+            homography: homography,
+            placement: placement,
+            mesh: mesh,
+            maskContour: contour.count >= 3 ? contour : [],
+            destinationBox: baseFace.pixelEllipse,
+            residual: residual,
+            acceptable: acceptable
+        )
+    }
+
+    private static func paddedFaceBox(_ box: Rect2D, image: CGImage) -> Rect2D {
+        let padX = box.width * 0.35
+        let padY = box.height * 0.45
+        let minX = max(0, box.x - padX)
+        let minY = max(0, box.y - padY)
+        let maxX = min(Double(image.width), box.maxX + padX)
+        let maxY = min(Double(image.height), box.maxY + padY)
+        return Rect2D(x: minX, y: minY, width: max(1, maxX - minX), height: max(1, maxY - minY))
+    }
+
+    private static func alignedFaceThumbnail(
+        image: CGImage,
+        window: Rect2D,
+        homography: Homography2D,
+        mesh: [MeshTriangle],
+        placement: Homography2D
+    ) -> Data {
+        FaceBlend.alignedThumbnail(
+            source: image,
+            crop: window,
+            homography: homography,
+            mesh: mesh,
+            placement: placement,
+            side: 200
+        ) ?? Data()
     }
 
     private static func alignedFeatures(

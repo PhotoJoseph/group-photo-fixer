@@ -166,7 +166,7 @@ struct PersonCard: View {
                 faceThumbnail(version.thumbnailJPEG, selected: selected)
                 Text(scorePercent(version.score.total))
                     .font(.caption.monospacedDigit().weight(.semibold))
-                Text(isBest ? "Best" : "Shot \(version.shotIndex + 1)")
+                Text(version.canUse ? (isBest ? "Best" : "Shot \(version.shotIndex + 1)") : "Poor match")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
             }
@@ -188,7 +188,7 @@ struct PersonCard: View {
         ]
         if isBest { parts.append("automatic best") }
         if selected { parts.append("selected") }
-        if !version.canUse { parts.append("could not be lined up") }
+        if !version.canUse { parts.append("poor match, left unchanged") }
         return parts.joined(separator: ", ")
     }
 }

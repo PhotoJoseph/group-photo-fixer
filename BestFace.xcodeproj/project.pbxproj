@@ -16,6 +16,7 @@
 		493B32A7FA63F1041D6C8857 /* ImageAlignment.swift in Sources */ = {isa = PBXBuildFile; fileRef = 73F52900FA5D288B2961E00A /* ImageAlignment.swift */; };
 		90D96CC0E200372E93EC98C3 /* FaceCompositor.swift in Sources */ = {isa = PBXBuildFile; fileRef = A096FEE7937AF49E4465D060 /* FaceCompositor.swift */; };
 		C79E67A8E924DEE90BAE731C /* PhotoPipeline.swift in Sources */ = {isa = PBXBuildFile; fileRef = C9BFB225F481702806A5F7DC /* PhotoPipeline.swift */; };
+		B2E7D4A19C3F4E2081A6B5C4 /* FaceBlend.swift in Sources */ = {isa = PBXBuildFile; fileRef = C3F8E5B20D4A5F3192B7C6D5 /* FaceBlend.swift */; };
 		ACF39961F80CE9ED5D8B0A85 /* PickPhotosView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 52F34D3B67ECD7E2ADA69F22 /* PickPhotosView.swift */; };
 		09B351FD9C80CAAC43CDBBC7 /* ReviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1380616DEEB64FB49B6CE5AC /* ReviewView.swift */; };
 		D2D2A06FBF56F8F14C81D89E /* PhotoStageView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B485F908EB31D72777D17DA4 /* PhotoStageView.swift */; };
@@ -57,6 +58,7 @@
 		73F52900FA5D288B2961E00A /* ImageAlignment.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImageAlignment.swift; sourceTree = "<group>"; };
 		A096FEE7937AF49E4465D060 /* FaceCompositor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FaceCompositor.swift; sourceTree = "<group>"; };
 		C9BFB225F481702806A5F7DC /* PhotoPipeline.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoPipeline.swift; sourceTree = "<group>"; };
+		C3F8E5B20D4A5F3192B7C6D5 /* FaceBlend.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FaceBlend.swift; sourceTree = "<group>"; };
 		52F34D3B67ECD7E2ADA69F22 /* PickPhotosView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PickPhotosView.swift; sourceTree = "<group>"; };
 		1380616DEEB64FB49B6CE5AC /* ReviewView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReviewView.swift; sourceTree = "<group>"; };
 		B485F908EB31D72777D17DA4 /* PhotoStageView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoStageView.swift; sourceTree = "<group>"; };
@@ -153,6 +155,7 @@
 				73F52900FA5D288B2961E00A /* ImageAlignment.swift */,
 				A096FEE7937AF49E4465D060 /* FaceCompositor.swift */,
 				C9BFB225F481702806A5F7DC /* PhotoPipeline.swift */,
+				C3F8E5B20D4A5F3192B7C6D5 /* FaceBlend.swift */,
 			);
 			path = Pipeline;
 			sourceTree = "<group>";
@@ -324,6 +327,7 @@
 				493B32A7FA63F1041D6C8857 /* ImageAlignment.swift in Sources */,
 				90D96CC0E200372E93EC98C3 /* FaceCompositor.swift in Sources */,
 				C79E67A8E924DEE90BAE731C /* PhotoPipeline.swift in Sources */,
+				B2E7D4A19C3F4E2081A6B5C4 /* FaceBlend.swift in Sources */,
 				ACF39961F80CE9ED5D8B0A85 /* PickPhotosView.swift in Sources */,
 				09B351FD9C80CAAC43CDBBC7 /* ReviewView.swift in Sources */,
 				D2D2A06FBF56F8F14C81D89E /* PhotoStageView.swift in Sources */,
