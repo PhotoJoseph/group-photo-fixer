@@ -21,6 +21,16 @@ final class LayoutGuideTests: XCTestCase {
         XCTAssertEqual(frames.photo.height, 393 * 0.72, accuracy: 0.001)
     }
 
+    func testAnOpenFoldableUsesTwoPanesEvenWhenTheWidthClassIsCompact() {
+        // Slightly taller than wide, like an open inner screen held upright.
+        let frames = LayoutGuide.frames(width: 700, height: 820, horizontalRegular: false, division: nil)
+        XCTAssertTrue(frames.sideBySide)
+        XCTAssertEqual(frames.photo.height, 820, accuracy: 0.001)
+        XCTAssertEqual(frames.panel.width, 280, accuracy: 0.001)
+        XCTAssertEqual(frames.photo.width + frames.panel.width, 700, accuracy: 0.001)
+        XCTAssertFalse(frames.photo.intersects(frames.panel))
+    }
+
     func testAnUnfoldedNearSquareWindowPutsScoresBesideThePhoto() {
         let frames = LayoutGuide.frames(width: 780, height: 720, horizontalRegular: true, division: nil)
         XCTAssertTrue(frames.sideBySide)

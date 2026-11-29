@@ -48,7 +48,7 @@ Xcode has to stamp the app with your Apple ID before it can run on a phone. This
 1. Tap **Choose Photos** and pick 2 to 10 pictures of the same people. A burst, or a few frames you shot by hand, works best.
 2. Tap **Make the Photo**. The first time can take a little while. The phone is doing all of the work itself.
 3. **After** is the blended picture. **Before** is the best single original, with no faces swapped.
-4. Tap a face to see its smile and eye scores in each shot. Tap another thumbnail to use that version. **Use best faces** puts the automatic choices back.
+4. Tap a face to zoom in on it and see its smile and eye scores in each shot. The thumbnails are cropped to that same face. Pinch to zoom, drag to look around, and hold the photo to compare with the original. Tap another thumbnail to use that version. **Use best faces** puts the automatic choices back. A face marked "Poor match" could not be lined up, so it is left out.
 5. Tap **Save**. A new photo is added to your library. The shots you picked stay as they were.
 
 The score is the weaker of the smile and the open eyes. A big smile with shut eyes does not win.
@@ -59,6 +59,7 @@ This is one app for every iPhone size and for iPad. It does not assume a particu
 
 - A phone-sized window puts the picture on top and the faces underneath.
 - A wide window, such as an iPad turned sideways, puts the other shots and the face scores beside the picture. A tall window, such as an iPad held upright, stacks them so the picture keeps the full width.
+- An open foldable screen is nearly square. That shape uses the same two panes: the photo on one side, and the face list with each candidate on the other. A partly open hinge still keeps those panes off the fold when the SDK can report it.
 - A short window, such as a phone on its side, keeps the picture large and the faces in a strip underneath.
 - A narrow iPad Split View stacks them, the same way a phone does.
 - Rotating or resizing keeps the photo, the scores, and the faces you picked.

@@ -42,12 +42,18 @@ enum LayoutGuide {
         }
 
         // A tall page, such as an iPad in portrait, stays stacked so the photo
-        // keeps the full width. Side by side is for a wide or nearly square window.
+        // keeps the full width. An open foldable is nearly square: that shape
+        // gets the photo on one side and the faces on the other, even if the
+        // width size class has not flipped to regular yet.
+        let shorter = min(width, height)
+        let longer = max(width, height)
+        let nearSquare = shorter > 1 && longer / shorter <= 1.25
+        let openFoldable = nearSquare && shorter >= sideBySideMinHeight && longer >= 680
         let notATallPage = height <= width * 1.15
-        let sideBySide = notATallPage && (
+        let sideBySide = openFoldable || (notATallPage && (
             (width >= sideBySideMinWidth && height >= sideBySideMinHeight)
                 || (horizontalRegular && width >= 600 && height >= sideBySideMinHeight)
-        )
+        ))
 
         if sideBySide {
             let panelWidth = min(420, max(280, width * 0.34))
