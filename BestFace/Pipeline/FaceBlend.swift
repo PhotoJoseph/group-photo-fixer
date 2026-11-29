@@ -387,8 +387,9 @@ enum FaceBlend {
         while level >= 0 {
             let target = sizes[level]
             let up = upscale(accum, width: accumWidth, height: accumHeight, toWidth: target.0, toHeight: target.1)
-            let baseLap = difference(baseLevels[level], minus: up)
+            let baseUp = upscale(baseLevels[level + 1], width: sizes[level + 1].0, height: sizes[level + 1].1, toWidth: target.0, toHeight: target.1)
             let donorUp = upscale(donorLevels[level + 1], width: sizes[level + 1].0, height: sizes[level + 1].1, toWidth: target.0, toHeight: target.1)
+            let baseLap = difference(baseLevels[level], minus: baseUp)
             let donorLap = difference(donorLevels[level], minus: donorUp)
             let mixed = blendedLevel(base: baseLap, donor: donorLap, mask: maskLevels[level])
             var next = [Double](repeating: 0, count: up.count)
