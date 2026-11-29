@@ -29,12 +29,18 @@ enum FaceBlend {
         }
         let faceWidth = max(swap.destinationBox.width, 1)
         let feather = max(2, Int((faceWidth * 0.055).rounded()))
-        guard let warped = warp(donor: donor, into: bounds, swap: swap),
-              var mask = rasterMask(contour: contour, bounds: bounds, width: warped.width, height: warped.height) else {
+        guard var warped = warp(donor: donor, into: bounds, swap: swap),
+              let solid = rasterMask(contour: contour, bounds: bounds, width: warped.width, height: warped.height) else {
             return canvas.makeImage()
         }
-        mask = blur(mask, width: warped.width, height: warped.height, radius: feather)
-        blend(warped, mask: mask, onto: &canvas, bounds: bounds)
+        let mask = blur(solid, width: warped.width, height: warped.height, radius: feather)
+        let ring = blur(solid, width: warped.width, height: warped.height, radius: max(feather, Int((faceWidth * 0.12).rounded())))
+        matchColor(&warped, solid: solid, ring: ring, base: canvas, bounds: bounds)
+        if min(warped.width, warped.height) >= 32 {
+            laplacianBlend(warped, mask: mask, onto: &canvas, bounds: bounds)
+        } else {
+            blend(warped, mask: mask, onto: &canvas, bounds: bounds)
+        }
         return canvas.makeImage()
     }
 
@@ -192,6 +198,282 @@ enum FaceBlend {
             }
         }
         return output
+    }
+
+    /// Shifts the donor face so its light and color match the skin around the base face.
+    private static func matchColor(
+        _ warped: inout PixelBuffer,
+        solid: [Float],
+        ring: [Float],
+        base: PixelBuffer,
+        bounds: Rect2D
+    ) {
+        let originX = Int(bounds.x.rounded())
+        let originY = Int(bounds.y.rounded())
+        var donorLabs: [(Double, Double, Double)] = []
+        var baseLabs: [(Double, Double, Double)] = []
+        for row in 0..<warped.height {
+            for column in 0..<warped.width {
+                let index = row * warped.width + column
+                let inside = solid[index] > 0.5
+                let near = ring[index] > 0.2
+                guard near && !inside else { continue }
+                donorLabs.append(rgbToLab(warped.color(column: column, yUpRow: row)))
+                baseLabs.append(rgbToLab(base.color(x: originX + column, yUp: originY + row)))
+            }
+        }
+        guard donorLabs.count >= 24, let donorStats = labStats(donorLabs), let baseStats = labStats(baseLabs) else { return }
+        for row in 0..<warped.height {
+            for column in 0..<warped.width where solid[row * warped.width + column] > 0.2 {
+                let lab = rgbToLab(warped.color(column: column, yUpRow: row))
+                let moved = (
+                    transfer(lab.0, from: donorStats.0, spread: donorStats.1, to: baseStats.0, spread: baseStats.1),
+                    transfer(lab.1, from: donorStats.2, spread: donorStats.3, to: baseStats.2, spread: baseStats.3),
+                    transfer(lab.2, from: donorStats.4, spread: donorStats.5, to: baseStats.4, spread: baseStats.5)
+                )
+                warped.set(column: column, yUpRow: row, color: labToRgb(moved.0, moved.1, moved.2))
+            }
+        }
+    }
+
+    private static func transfer(_ value: Double, from mean: Double, spread sourceSpread: Double, to destinationMean: Double, spread destinationSpread: Double) -> Double {
+        let scale = sourceSpread > 1 ? destinationSpread / sourceSpread : 1
+        return (value - mean) * scale + destinationMean
+    }
+
+    /// mean L, std L, mean a, std a, mean b, std b
+    private static func labStats(_ samples: [(Double, Double, Double)]) -> (Double, Double, Double, Double, Double, Double)? {
+        guard !samples.isEmpty else { return nil }
+        let count = Double(samples.count)
+        let meanL = samples.reduce(0.0) { $0 + $1.0 } / count
+        let meanA = samples.reduce(0.0) { $0 + $1.1 } / count
+        let meanB = samples.reduce(0.0) { $0 + $1.2 } / count
+        func deviation(_ value: (Double, Double, Double) -> Double, mean: Double) -> Double {
+            let variance = samples.reduce(0.0) { sum, sample in
+                let delta = value(sample) - mean
+                return sum + delta * delta
+            } / count
+            return max(1, variance.squareRoot())
+        }
+        return (
+            meanL, deviation({ $0.0 }, mean: meanL),
+            meanA, deviation({ $0.1 }, mean: meanA),
+            meanB, deviation({ $0.2 }, mean: meanB)
+        )
+    }
+
+    private static func rgbToLab(_ color: PixelColor) -> (Double, Double, Double) {
+        let red = linearize(color.red)
+        let green = linearize(color.green)
+        let blue = linearize(color.blue)
+        let x = (0.4124564 * red + 0.3575761 * green + 0.1804375 * blue) / 0.95047
+        let y = 0.2126729 * red + 0.7151522 * green + 0.0721750 * blue
+        let z = (0.0193339 * red + 0.1191920 * green + 0.9503041 * blue) / 1.08883
+        let fx = labPivot(x)
+        let fy = labPivot(y)
+        let fz = labPivot(z)
+        return (116 * fy - 16, 500 * (fx - fy), 200 * (fy - fz))
+    }
+
+    private static func labToRgb(_ l: Double, _ a: Double, _ b: Double) -> PixelColor {
+        let fy = (l + 16) / 116
+        let fx = fy + a / 500
+        let fz = fy - b / 200
+        let x = labPivotInverse(fx) * 0.95047
+        let y = labPivotInverse(fy)
+        let z = labPivotInverse(fz) * 1.08883
+        let red = 3.2404542 * x - 1.5371385 * y - 0.4985314 * z
+        let green = -0.9692660 * x + 1.8760108 * y + 0.0415560 * z
+        let blue = 0.0556434 * x - 0.2040259 * y + 1.0572252 * z
+        return PixelColor(
+            red: min(1, max(0, encode(red))),
+            green: min(1, max(0, encode(green))),
+            blue: min(1, max(0, encode(blue)))
+        )
+    }
+
+    private static func linearize(_ channel: Double) -> Double {
+        let value = min(1, max(0, channel))
+        return value <= 0.04045 ? value / 12.92 : pow((value + 0.055) / 1.055, 2.4)
+    }
+
+    private static func encode(_ channel: Double) -> Double {
+        let value = max(0, channel)
+        return value <= 0.0031308 ? 12.92 * value : 1.055 * pow(value, 1 / 2.4) - 0.055
+    }
+
+    private static func labPivot(_ channel: Double) -> Double {
+        channel > 0.008856 ? pow(channel, 1 / 3) : 7.787 * channel + 16 / 116
+    }
+
+    private static func labPivotInverse(_ channel: Double) -> Double {
+        let cubed = channel * channel * channel
+        return cubed > 0.008856 ? cubed : (channel - 16 / 116) / 7.787
+    }
+
+    /// Blends the face in coarse and fine layers so the seam does not show a hard edge.
+    private static func laplacianBlend(
+        _ warped: PixelBuffer,
+        mask: [Float],
+        onto canvas: inout PixelBuffer,
+        bounds: Rect2D
+    ) {
+        let width = warped.width
+        let height = warped.height
+        let originX = Int(bounds.x.rounded())
+        let originY = Int(bounds.y.rounded())
+        var baseRed = [Double](repeating: 0, count: width * height)
+        var baseGreen = baseRed
+        var baseBlue = baseRed
+        var donorRed = baseRed
+        var donorGreen = baseRed
+        var donorBlue = baseRed
+        var maskPlane = [Double](repeating: 0, count: width * height)
+        for row in 0..<height {
+            for column in 0..<width {
+                let index = row * width + column
+                let donor = warped.color(column: column, yUpRow: row)
+                let underneath = canvas.color(x: originX + column, yUp: originY + row)
+                donorRed[index] = donor.red
+                donorGreen[index] = donor.green
+                donorBlue[index] = donor.blue
+                baseRed[index] = underneath.red
+                baseGreen[index] = underneath.green
+                baseBlue[index] = underneath.blue
+                maskPlane[index] = Double(mask[index])
+            }
+        }
+        let red = reconstruct(base: baseRed, donor: donorRed, mask: maskPlane, width: width, height: height)
+        let green = reconstruct(base: baseGreen, donor: donorGreen, mask: maskPlane, width: width, height: height)
+        let blue = reconstruct(base: baseBlue, donor: donorBlue, mask: maskPlane, width: width, height: height)
+        for row in 0..<height {
+            for column in 0..<width {
+                let index = row * width + column
+                canvas.set(
+                    x: originX + column,
+                    yUp: originY + row,
+                    color: PixelColor(red: red[index], green: green[index], blue: blue[index])
+                )
+            }
+        }
+    }
+
+    private static func reconstruct(base: [Double], donor: [Double], mask: [Double], width: Int, height: Int) -> [Double] {
+        var baseLevels = [base]
+        var donorLevels = [donor]
+        var maskLevels = [mask]
+        var sizes = [(width, height)]
+        var levelWidth = width
+        var levelHeight = height
+        while min(levelWidth, levelHeight) > 24 && baseLevels.count < 4 {
+            let nextBase = downscale(baseLevels[baseLevels.count - 1], width: levelWidth, height: levelHeight)
+            let nextDonor = downscale(donorLevels[donorLevels.count - 1], width: levelWidth, height: levelHeight)
+            let nextMask = downscale(maskLevels[maskLevels.count - 1], width: levelWidth, height: levelHeight)
+            levelWidth = nextBase.width
+            levelHeight = nextBase.height
+            baseLevels.append(nextBase.values)
+            donorLevels.append(nextDonor.values)
+            maskLevels.append(nextMask.values)
+            sizes.append((levelWidth, levelHeight))
+        }
+        var accum = blendedLevel(
+            base: baseLevels[baseLevels.count - 1],
+            donor: donorLevels[donorLevels.count - 1],
+            mask: maskLevels[maskLevels.count - 1]
+        )
+        var accumWidth = sizes[sizes.count - 1].0
+        var accumHeight = sizes[sizes.count - 1].1
+        var level = baseLevels.count - 2
+        while level >= 0 {
+            let target = sizes[level]
+            let up = upscale(accum, width: accumWidth, height: accumHeight, toWidth: target.0, toHeight: target.1)
+            let baseLap = difference(baseLevels[level], minus: up)
+            let donorUp = upscale(donorLevels[level + 1], width: sizes[level + 1].0, height: sizes[level + 1].1, toWidth: target.0, toHeight: target.1)
+            let donorLap = difference(donorLevels[level], minus: donorUp)
+            let mixed = blendedLevel(base: baseLap, donor: donorLap, mask: maskLevels[level])
+            var next = [Double](repeating: 0, count: up.count)
+            for index in up.indices {
+                next[index] = min(1, max(0, up[index] + mixed[index]))
+            }
+            accum = next
+            accumWidth = target.0
+            accumHeight = target.1
+            level -= 1
+        }
+        return accum
+    }
+
+    private static func blendedLevel(base: [Double], donor: [Double], mask: [Double]) -> [Double] {
+        var output = [Double](repeating: 0, count: base.count)
+        for index in base.indices {
+            let weight = min(1, max(0, mask[index]))
+            output[index] = base[index] + (donor[index] - base[index]) * weight
+        }
+        return output
+    }
+
+    private static func difference(_ values: [Double], minus other: [Double]) -> [Double] {
+        zip(values, other).map { $0 - $1 }
+    }
+
+    private static func downscale(_ values: [Double], width: Int, height: Int) -> (values: [Double], width: Int, height: Int) {
+        let blurred = smooth(values, width: width, height: height)
+        let newWidth = max(1, width / 2)
+        let newHeight = max(1, height / 2)
+        var output = [Double](repeating: 0, count: newWidth * newHeight)
+        for row in 0..<newHeight {
+            for column in 0..<newWidth {
+                output[row * newWidth + column] = blurred[min(row * 2, height - 1) * width + min(column * 2, width - 1)]
+            }
+        }
+        return (output, newWidth, newHeight)
+    }
+
+    private static func upscale(_ values: [Double], width: Int, height: Int, toWidth: Int, toHeight: Int) -> [Double] {
+        var output = [Double](repeating: 0, count: toWidth * toHeight)
+        for row in 0..<toHeight {
+            let y = Double(row) * Double(max(height - 1, 0)) / Double(max(toHeight - 1, 1))
+            let y0 = Int(y)
+            let y1 = min(height - 1, y0 + 1)
+            let yFrac = y - Double(y0)
+            for column in 0..<toWidth {
+                let x = Double(column) * Double(max(width - 1, 0)) / Double(max(toWidth - 1, 1))
+                let x0 = Int(x)
+                let x1 = min(width - 1, x0 + 1)
+                let xFrac = x - Double(x0)
+                let bottom = values[y0 * width + x0] + (values[y0 * width + x1] - values[y0 * width + x0]) * xFrac
+                let top = values[y1 * width + x0] + (values[y1 * width + x1] - values[y1 * width + x0]) * xFrac
+                output[row * toWidth + column] = bottom + (top - bottom) * yFrac
+            }
+        }
+        return smooth(output, width: toWidth, height: toHeight)
+    }
+
+    private static func smooth(_ values: [Double], width: Int, height: Int) -> [Double] {
+        let kernel = [0.0625, 0.25, 0.375, 0.25, 0.0625]
+        var horizontal = [Double](repeating: 0, count: values.count)
+        for row in 0..<height {
+            for column in 0..<width {
+                var sum = 0.0
+                for offset in -2...2 {
+                    let sample = min(width - 1, max(0, column + offset))
+                    sum += values[row * width + sample] * kernel[offset + 2]
+                }
+                horizontal[row * width + column] = sum
+            }
+        }
+        var vertical = horizontal
+        for row in 0..<height {
+            for column in 0..<width {
+                var sum = 0.0
+                for offset in -2...2 {
+                    let sample = min(height - 1, max(0, row + offset))
+                    sum += horizontal[sample * width + column] * kernel[offset + 2]
+                }
+                vertical[row * width + column] = sum
+            }
+        }
+        return vertical
     }
 
     private static func blend(_ warped: PixelBuffer, mask: [Float], onto canvas: inout PixelBuffer, bounds: Rect2D) {
