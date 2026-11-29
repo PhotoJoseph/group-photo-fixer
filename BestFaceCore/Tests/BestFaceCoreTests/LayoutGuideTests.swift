@@ -30,6 +30,13 @@ final class LayoutGuideTests: XCTestCase {
         XCTAssertFalse(frames.photo.intersects(frames.panel))
     }
 
+    func testAPortraitIPadStacksSoThePhotoStaysWide() {
+        let frames = LayoutGuide.frames(width: 820, height: 1180, horizontalRegular: true, division: nil)
+        XCTAssertFalse(frames.sideBySide)
+        XCTAssertEqual(frames.photo.width, 820, accuracy: 0.001)
+        XCTAssertEqual(frames.photo.height, 1180 * 0.62, accuracy: 0.001)
+    }
+
     func testAnIPadUsesTheSideColumn() {
         let frames = LayoutGuide.frames(width: 1024, height: 768, horizontalRegular: true, division: nil)
         XCTAssertTrue(frames.sideBySide)

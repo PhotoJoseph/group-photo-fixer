@@ -34,6 +34,8 @@ struct ReviewView: View {
             .background(Color(.systemBackground))
             .navigationTitle("Best Face")
             .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(Color(.systemBackground), for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Back") { confirmBack = true }

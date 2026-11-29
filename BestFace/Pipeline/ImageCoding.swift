@@ -73,9 +73,8 @@ enum ImageCoding {
             bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
         ) else { return nil }
         context.interpolationQuality = .medium
-        // Core Graphics puts the origin at the bottom. Flip so the photo stays upright.
-        context.translateBy(x: 0, y: CGFloat(height))
-        context.scaleBy(x: 1, y: -1)
+        // The photo's first row is the top. Drawing it in the bitmap's default
+        // coordinates keeps that orientation. An extra flip turns the picture over.
         context.draw(image, in: CGRect(x: 0, y: 0, width: CGFloat(width), height: CGFloat(height)))
         return context.makeImage()
     }

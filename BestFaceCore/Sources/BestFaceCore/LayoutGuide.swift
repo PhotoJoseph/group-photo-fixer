@@ -32,8 +32,13 @@ enum LayoutGuide {
             return frames(width: width, height: height, division: division)
         }
 
-        let sideBySide = (width >= sideBySideMinWidth && height >= sideBySideMinHeight)
-            || (horizontalRegular && width >= 600 && height >= sideBySideMinHeight)
+        // A tall page, such as an iPad in portrait, stays stacked so the photo
+        // keeps the full width. Side by side is for a wide or nearly square window.
+        let notATallPage = height <= width * 1.15
+        let sideBySide = notATallPage && (
+            (width >= sideBySideMinWidth && height >= sideBySideMinHeight)
+                || (horizontalRegular && width >= 600 && height >= sideBySideMinHeight)
+        )
 
         if sideBySide {
             let panelWidth = min(420, max(280, width * 0.34))

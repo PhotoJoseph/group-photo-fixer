@@ -6,20 +6,31 @@ Everything happens on the iPhone or iPad. The app does not use an account, the i
 
 ## What you need
 
-- A Mac with Xcode 27.1 or later. That version includes the tools for iPhone Duo, Apple's foldable iPhone. An older Xcode will not build this project.
-- An iPhone or iPad with iOS 17 or later, or an iPhone Duo.
-- A cable, unless you already run apps on that device over Wi-Fi.
-- Your Apple ID signed in to Xcode. A free Apple ID is enough to run the app on your own phone.
+- A Mac with Xcode 26.6 or later, from the Mac App Store. This project was built and run with Xcode 26.6. It does not need Xcode 27.
+- The iOS Simulator that comes with that Xcode, or an iPhone or iPad with iOS 17 or later.
+- To run on your own phone, your Apple ID signed in to Xcode. A free Apple ID is enough. The Simulator does not need an Apple ID.
+
+Xcode 27.1 is the version that adds iPhone Duo's hinge tools. You do not need it to build or run this app. See [iPhone, iPad, and a foldable iPhone](#iphone-ipad-and-a-foldable-iphone) below.
 
 ## Open the project
 
-1. Install Xcode from the Mac App Store if it is not already installed. Open Xcode once and let it finish installing the extra pieces it asks for.
-2. Double-click `BestFace.xcodeproj` in this folder. Do not open the `BestFaceCore` folder. That folder is only the scoring code.
+1. Install Xcode from the Mac App Store if it is not already installed. Open Xcode once and let it finish installing the extra pieces it asks for. If the Simulator is missing, Xcode offers to download it from Settings, then Components.
+2. Double-click `BestFace.xcodeproj` in this folder. Do not open the `BestFaceCore` folder by itself. That folder is only the scoring code.
 3. Wait until the spinning icon at the top of Xcode stops.
 
-## Set your signing team
+## Run it in the Simulator
 
-Xcode has to stamp the app with your Apple ID before it can run on a phone.
+You can try the app without a phone and without choosing a signing team.
+
+1. At the top of Xcode, next to the Best Face name, open the device menu.
+2. Choose an iPhone or iPad simulator. Any current iPhone is fine. An iPad shows the wider layout.
+3. Press the Run button, the triangle at the top left, or press Command-R.
+
+The Simulator does not have your photo library. To try a blend, add a few pictures to the simulated library: drag them onto the Simulator window, or use Photos inside the Simulator. Then use Choose Photos in the app.
+
+## Run it on your iPhone or iPad
+
+Xcode has to stamp the app with your Apple ID before it can run on a phone. This project is set to automatic signing and does not pick a team for you.
 
 1. In the left sidebar, click the blue Best Face project icon at the top.
 2. Under TARGETS, click **Best Face** (not BestFaceTests).
@@ -27,13 +38,10 @@ Xcode has to stamp the app with your Apple ID before it can run on a phone.
 4. Check **Automatically manage signing**.
 5. Open the **Team** menu and choose your name. If the menu is empty, choose **Add an Account…** and sign in with your Apple ID.
 6. If Xcode says the bundle identifier is already in use, change the Bundle Identifier to something only you would use, such as `com.yourname.bestface`.
-
-## Run it on your iPhone or iPad
-
-1. Plug the device in. If it asks you to Trust This Computer, tap Trust and enter the device passcode.
-2. At the top of Xcode, next to the Best Face name, open the device menu and choose your iPhone or iPad. A simulator also works, but it does not have your photo library unless you add pictures to it.
-3. Press the Run button, the triangle at the top left, or press Command-R.
-4. The first time, the device may say the developer is not trusted. On the device, open Settings, then General, then VPN & Device Management. Tap your Apple ID and tap Trust. Then press Run in Xcode again.
+7. Plug the device in. If it asks you to Trust This Computer, tap Trust and enter the device passcode.
+8. At the top of Xcode, open the device menu and choose your iPhone or iPad.
+9. Press the Run button, or press Command-R.
+10. The first time, the device may say the developer is not trusted. On the device, open Settings, then General, then VPN & Device Management. Tap your Apple ID and tap Trust. Then press Run in Xcode again.
 
 ## Use the app
 
@@ -45,29 +53,39 @@ Xcode has to stamp the app with your Apple ID before it can run on a phone.
 
 The score is the weaker of the smile and the open eyes. A big smile with shut eyes does not win.
 
-## iPhone, iPad, and iPhone Duo
+## iPhone, iPad, and a foldable iPhone
 
-This is one app for every iPhone size, for iPad, and for iPhone Duo. It does not assume a particular model or a fixed screen size. It reads the space it actually has, including when you rotate, when you drag an iPad split view, or when a window changes size.
+This is one app for every iPhone size and for iPad. It does not assume a particular model or a fixed screen size. It reads the space it actually has, including when you rotate or when you drag an iPad split view.
 
-- **Folded**, on the outer screen, it uses a phone layout: the picture on top and the faces underneath.
-- **Unfolded**, on the large, nearly square inner screen, the other shots and the face scores sit beside the picture.
-- **Partly open**, the picture and the scores stay on opposite sides of the hinge, so neither one sits on the fold. A book-like fold puts them side by side. A laptop-like fold puts the picture above and the scores below.
-- Opening or closing the phone while a picture is on screen moves the layout with the hinge. The photo, the scores, and the faces you picked stay put.
-- On iPad, a wide window uses the side-by-side layout. A narrow Split View stacks them, the same way a phone does.
+- A phone-sized window puts the picture on top and the faces underneath.
+- A wide window, such as an iPad turned sideways, puts the other shots and the face scores beside the picture. A tall window, such as an iPad held upright, stacks them so the picture keeps the full width.
+- A short window, such as a phone on its side, keeps the picture large and the faces in a strip underneath.
+- A narrow iPad Split View stacks them, the same way a phone does.
+- Rotating or resizing keeps the photo, the scores, and the faces you picked.
 
-iPhone Duo's hinge is read with Apple's reserved-region layout tools, which are part of the iOS 27.1 SDK. Those tools report a fold only while the phone is partly open. When the phone is flat — fully open or fully closed — and on iOS 17 through iOS 26, the app uses the window size and the size class instead. There is no separate "this is a foldable" switch in the public SDK, and the app does not guess from a list of device names.
+iPhone Duo can also report the hinge while the phone is partly open, so the picture and the scores stay on opposite sides of the fold. A book-like fold puts them side by side. A laptop-like fold puts the picture above and the scores below. That report comes from SwiftUI's reserved-region tools, which are part of the iOS 27.1 SDK and are not in the iOS 26.5 SDK that ships with Xcode 26.6.
 
-You can try the shapes in Xcode without the phone. Product, then Destination, includes the iOS simulator and, in Xcode 27.1, the iPhone Duo simulator. The resizable iPhone simulator and iPhone Mirroring on macOS 27 are also useful for odd sizes.
+The project still contains that hinge layout. While building, it looks in the SDK for the reserved-region method. With Xcode 26.6 the method is absent, so the app uses the window size and the size class, which is the same choice it makes when a foldable phone is fully open or fully closed. When you build with an SDK that includes the method, the partly-open hinge is used, and only on iOS 27.1 or later. There is no separate "this is a foldable" switch, and the app does not guess from a list of device names.
+
+You can try the phone and iPad shapes in the Simulator from Product, then Destination. A partly-open iPhone Duo hinge needs the iOS 27.1 SDK and its simulator, which this Mac's Xcode 26.6 does not include.
 
 ## Run the tests
 
-In Xcode, choose Product, then Test, or press Command-U. The tests check how a face is scored and which photo is chosen as the starting picture. They also check that the same person is matched across shots, and that the layout leaves room for a hinge. They do not need your photo library.
+In Xcode, choose Product, then Test, or press Command-U. Pick a simulator if Xcode asks.
+
+From Terminal, in this folder:
+
+```sh
+xcodebuild test -project BestFace.xcodeproj -scheme BestFace -destination 'platform=iOS Simulator,name=iPhone 17'
+```
+
+Use the name of a simulator you have if iPhone 17 is not in the list. The tests check how a face is scored, which photo is chosen as the starting picture, that the same person is matched across shots, and that the layout leaves room for a hinge and follows the window size. They do not need your photo library.
 
 ## Limits of this version
 
 - The blended photo is built at up to 2,400 pixels on the long side, so it stays sharp on a phone without running out of memory. It is not a full-resolution export of the original file.
 - The shots should be the same moment, from nearly the same place. A burst or a small handheld series works best. Photos from very different angles will not line up.
 - Everyone you want in the finished picture needs to be visible in the photo the app starts from. A face that appears only in another shot is not pasted onto an empty background.
-- Very small, covered, or turned-away faces can be missed. At most 12 faces per photo are used.
+- Very small, covered, or turned-away faces can be missed. At most 12 faces per photo are used. If the detailed face model cannot start, the app uses the smile and blink detector instead and still builds the picture.
 - If the light changes a lot between shots, a swapped face can look a little different from the head around it. The edge is feathered to soften that.
 - The saved photo is a new JPEG. It does not replace the original, and it does not copy location information.

@@ -72,21 +72,91 @@ enum FaceReading {
             )
         }
 
-        return faces
+        let found = faces.isEmpty
+            ? facesFromDetector(detectorFaces, pixelWidth: pixelWidth, pixelHeight: pixelHeight)
+            : faces
+        return found
             .sorted { ($0.visionBox.width * $0.visionBox.height) > ($1.visionBox.width * $1.visionBox.height) }
             .prefix(12)
             .map { $0 }
     }
 
     private static func landmarkObservations(in image: CGImage) -> [VNFaceObservation] {
+        var revisions = [VNDetectFaceLandmarksRequest.currentRevision]
+        for older in [VNDetectFaceLandmarksRequestRevision3, VNDetectFaceLandmarksRequestRevision2] where !revisions.contains(older) {
+            revisions.append(older)
+        }
+        for revision in revisions {
+            if let faces = performLandmarks(on: image, revision: revision) {
+                return faces
+            }
+        }
+        // The landmark model could not start. The caller uses the smile and
+        // blink detector instead, so a photo is still produced.
+        return []
+    }
+
+    private static func performLandmarks(on image: CGImage, revision: Int) -> [VNFaceObservation]? {
         let request = VNDetectFaceLandmarksRequest()
+        request.revision = revision
         let handler = VNImageRequestHandler(cgImage: image, orientation: .up, options: [:])
         do {
             try handler.perform([request])
+            return request.results ?? []
         } catch {
-            return []
+            return nil
         }
-        return request.results ?? []
+    }
+
+    /// Used when Vision cannot run. Boxes are in the same bottom-left pixel space as Core Image.
+    private static func facesFromDetector(
+        _ features: [CIFaceFeature],
+        pixelWidth: Double,
+        pixelHeight: Double
+    ) -> [ReadFace] {
+        features.compactMap { feature in
+            let bounds = feature.bounds
+            let minX = max(0, Double(bounds.minX))
+            let minY = max(0, Double(bounds.minY))
+            let maxX = min(pixelWidth, Double(bounds.maxX))
+            let maxY = min(pixelHeight, Double(bounds.maxY))
+            let width = maxX - minX
+            let height = maxY - minY
+            guard width > 2, height > 2 else { return nil }
+            let vision = Rect2D(
+                x: minX / pixelWidth,
+                y: minY / pixelHeight,
+                width: width / pixelWidth,
+                height: height / pixelHeight
+            )
+            guard vision.width >= minimumFaceWidth, vision.height >= minimumFaceWidth else { return nil }
+            let ellipse = CGRect(x: minX, y: minY, width: width, height: height)
+                .insetBy(dx: width * 0.08, dy: height * 0.05)
+            guard ellipse.width > 2, ellipse.height > 2 else { return nil }
+            let spacing: Double?
+            if feature.hasLeftEyePosition, feature.hasRightEyePosition {
+                let dx = Double(feature.leftEyePosition.x - feature.rightEyePosition.x)
+                let dy = Double(feature.leftEyePosition.y - feature.rightEyePosition.y)
+                spacing = (dx * dx + dy * dy).squareRoot() / width
+            } else {
+                spacing = nil
+            }
+            return ReadFace(
+                visionBox: vision,
+                score: FaceScoring.score(FaceMeasurements(
+                    detectorHasSmile: feature.hasSmile,
+                    leftEyeClosed: feature.leftEyeClosed,
+                    rightEyeClosed: feature.rightEyeClosed
+                )),
+                eyeSpacing: spacing,
+                pixelEllipse: Rect2D(
+                    x: Double(ellipse.minX),
+                    y: Double(ellipse.minY),
+                    width: Double(ellipse.width),
+                    height: Double(ellipse.height)
+                )
+            )
+        }
     }
 
     private static func smileAndBlinkFeatures(in image: CGImage) -> [CIFaceFeature] {
