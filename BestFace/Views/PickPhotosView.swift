@@ -1,0 +1,119 @@
+import PhotosUI
+import SwiftUI
+import UIKit
+
+struct PickPhotosView: View {
+    @Bindable var session: SessionModel
+
+    private let columns = [GridItem(.adaptive(minimum: 112, maximum: 180), spacing: 12)]
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 20) {
+                    Text("One picture where everyone looks their best.")
+                        .font(.title2.weight(.semibold))
+                        .fixedSize(horizontal: false, vertical: true)
+
+                    Text("Choose 2 to 10 photos of the same group. A burst works well. Best Face keeps the strongest picture, then swaps in any face that has a better smile and open eyes in another shot. This stays on your device. Your original photos are not changed.")
+                        .font(.body)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: 680, alignment: .leading)
+
+                    PhotosPicker(
+                        selection: $session.pickerSelection,
+                        maxSelectionCount: 10,
+                        matching: .images
+                    ) {
+                        Label("Choose Photos", systemImage: "photo.stack")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
+                    .onChange(of: session.pickerSelection) { _, _ in
+                        session.pickerSelectionChanged()
+                    }
+
+                    if !session.drafts.isEmpty {
+                        Text("\(session.drafts.count) of 10 selected")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.secondary)
+
+                        if session.drafts.count < 2 {
+                            Text("Add at least one more photo of the same moment.")
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+
+                        LazyVGrid(columns: columns, spacing: 12) {
+                            ForEach(Array(session.drafts.enumerated()), id: \.element.id) { index, draft in
+                                thumbnail(draft, number: index + 1)
+                            }
+                        }
+                    } else {
+                        VStack(spacing: 12) {
+                            Image(systemName: "person.2")
+                                .font(.system(size: 44, weight: .light))
+                                .foregroundStyle(.secondary)
+                                .accessibilityHidden(true)
+                            Text("No photos yet")
+                                .font(.headline)
+                            Text("Pick a short burst of the same people.")
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                                .multilineTextAlignment(.center)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 28)
+                    }
+
+                    Button {
+                        session.makePhoto()
+                    } label: {
+                        Label("Make the Photo", systemImage: "face.smiling")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
+                    .disabled(session.drafts.count < 2 || session.isWorking)
+                }
+                .padding(24)
+                .frame(maxWidth: 1100)
+                .frame(maxWidth: .infinity)
+            }
+            .navigationTitle("Best Face")
+        }
+    }
+
+    private func thumbnail(_ draft: PhotoDraft, number: Int) -> some View {
+        ZStack(alignment: .topTrailing) {
+            Group {
+                if let image = UIImage(data: draft.thumbnailJPEG) {
+                    Image(uiImage: image)
+                        .resizable()
+                        .scaledToFill()
+                } else {
+                    Color.secondary.opacity(0.2)
+                }
+            }
+            .frame(minWidth: 0, maxWidth: .infinity, minHeight: 140, maxHeight: 180)
+            .clipped()
+
+            Button {
+                session.removeDraft(draft.id)
+            } label: {
+                Image(systemName: "xmark.circle.fill")
+                    .font(.title3)
+                    .symbolRenderingMode(.palette)
+                    .foregroundStyle(.white, .black.opacity(0.55))
+                    .frame(width: 44, height: 44)
+            }
+            .accessibilityLabel("Remove photo \(number)")
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Photo \(number)")
+    }
+}
