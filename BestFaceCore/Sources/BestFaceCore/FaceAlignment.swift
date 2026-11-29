@@ -1,0 +1,447 @@
+import Foundation
+
+/// A rotation, uniform scale, and slide. Maps a source point onto a destination point.
+struct Similarity2D: Equatable, Sendable {
+    var scale: Double
+    /// Radians, counter-clockwise.
+    var rotation: Double
+    var translationX: Double
+    var translationY: Double
+
+    func apply(_ point: Point2D) -> Point2D {
+        let cosine = cos(rotation)
+        let sine = sin(rotation)
+        return Point2D(
+            x: scale * (cosine * point.x - sine * point.y) + translationX,
+            y: scale * (sine * point.x + cosine * point.y) + translationY
+        )
+    }
+
+    var asHomography: Homography2D {
+        let cosine = cos(rotation) * scale
+        let sine = sin(rotation) * scale
+        return Homography2D(m: [
+            cosine, -sine, translationX,
+            sine, cosine, translationY,
+            0, 0, 1
+        ])
+    }
+}
+
+/// Six-number warp: x' = a x + b y + tx, y' = c x + d y + ty. This can skew.
+struct Affine2D: Equatable, Sendable {
+    var a: Double
+    var b: Double
+    var tx: Double
+    var c: Double
+    var d: Double
+    var ty: Double
+
+    func apply(_ point: Point2D) -> Point2D {
+        Point2D(
+            x: a * point.x + b * point.y + tx,
+            y: c * point.x + d * point.y + ty
+        )
+    }
+
+    var asHomography: Homography2D {
+        Homography2D(m: [a, b, tx, c, d, ty, 0, 0, 1])
+    }
+}
+
+/// Perspective warp. Nine numbers, row by row. The last one is usually 1.
+struct Homography2D: Equatable, Sendable {
+    var m: [Double]
+
+    static let identity = Homography2D(m: [1, 0, 0, 0, 1, 0, 0, 0, 1])
+
+    func apply(_ point: Point2D) -> Point2D {
+        let weight = m[6] * point.x + m[7] * point.y + m[8]
+        guard weight.isFinite, abs(weight) > 1e-12 else { return point }
+        return Point2D(
+            x: (m[0] * point.x + m[1] * point.y + m[2]) / weight,
+            y: (m[3] * point.x + m[4] * point.y + m[5]) / weight
+        )
+    }
+
+    func inverted() -> Homography2D? {
+        let a = m
+        guard a.count == 9 else { return nil }
+        let det = a[0] * (a[4] * a[8] - a[5] * a[7])
+            - a[1] * (a[3] * a[8] - a[5] * a[6])
+            + a[2] * (a[3] * a[7] - a[4] * a[6])
+        guard det.isFinite, abs(det) > 1e-12 else { return nil }
+        let inv = 1 / det
+        return Homography2D(m: [
+            (a[4] * a[8] - a[5] * a[7]) * inv,
+            (a[2] * a[7] - a[1] * a[8]) * inv,
+            (a[1] * a[5] - a[2] * a[4]) * inv,
+            (a[5] * a[6] - a[3] * a[8]) * inv,
+            (a[0] * a[8] - a[2] * a[6]) * inv,
+            (a[2] * a[3] - a[0] * a[5]) * inv,
+            (a[3] * a[7] - a[4] * a[6]) * inv,
+            (a[1] * a[6] - a[0] * a[7]) * inv,
+            (a[0] * a[4] - a[1] * a[3]) * inv
+        ])
+    }
+
+    /// `self` is applied after `other`: result(p) = self(other(p)).
+    func multiplied(by other: Homography2D) -> Homography2D {
+        var out = [Double](repeating: 0, count: 9)
+        for row in 0..<3 {
+            for col in 0..<3 {
+                var sum = 0.0
+                for k in 0..<3 {
+                    sum += m[row * 3 + k] * other.m[k * 3 + col]
+                }
+                out[row * 3 + col] = sum
+            }
+        }
+        return Homography2D(m: out)
+    }
+}
+
+/// One triangle of a piecewise face warp. `toSource` maps a point on the base face back to the donor.
+struct MeshTriangle: Equatable, Sendable {
+    var destination: [Point2D]
+    var toSource: Affine2D
+}
+
+/// The warp chosen for one face, always stored as a homography so the compositor has one path.
+struct FaceWarp: Equatable, Sendable {
+    var homography: Homography2D
+    /// Average distance, in the same units as the points, after the warp.
+    var residual: Double
+    /// "similarity", "affine", or "homography".
+    var model: String
+}
+
+/// Fits a face in one photo onto the same face in another.
+///
+/// Similarity covers a turned camera. Affine adds skew. A homography covers a
+/// head that tips toward the lens. Points that sit far from the rest are dropped
+/// before the fit, so one bad landmark does not drag the face off target.
+enum FaceAlignmentMath {
+    static func similarity(from source: [Point2D], to destination: [Point2D]) -> Similarity2D? {
+        guard source.count == destination.count, source.count >= 2 else { return nil }
+        let sourceCenter = centroid(source)
+        let destinationCenter = centroid(destination)
+        var dot = 0.0
+        var cross = 0.0
+        var sourceEnergy = 0.0
+        for index in source.indices {
+            let px = source[index].x - sourceCenter.x
+            let py = source[index].y - sourceCenter.y
+            let qx = destination[index].x - destinationCenter.x
+            let qy = destination[index].y - destinationCenter.y
+            dot += px * qx + py * qy
+            cross += px * qy - py * qx
+            sourceEnergy += px * px + py * py
+        }
+        guard sourceEnergy > 1e-12 else { return nil }
+        let rotation = atan2(cross, dot)
+        let scale = (dot * dot + cross * cross).squareRoot() / sourceEnergy
+        guard scale.isFinite, scale > 1e-8 else { return nil }
+        let cosine = cos(rotation)
+        let sine = sin(rotation)
+        let translationX = destinationCenter.x - scale * (cosine * sourceCenter.x - sine * sourceCenter.y)
+        let translationY = destinationCenter.y - scale * (sine * sourceCenter.x + cosine * sourceCenter.y)
+        return Similarity2D(
+            scale: scale,
+            rotation: rotation,
+            translationX: translationX,
+            translationY: translationY
+        )
+    }
+
+    static func affine(from source: [Point2D], to destination: [Point2D]) -> Affine2D? {
+        guard source.count == destination.count, source.count >= 3 else { return nil }
+        var xx = 0.0, xy = 0.0, xSum = 0.0, yy = 0.0, ySum = 0.0, count = 0.0
+        var xQx = 0.0, yQx = 0.0, qX = 0.0
+        var xQy = 0.0, yQy = 0.0, qY = 0.0
+        for index in source.indices {
+            let x = source[index].x
+            let y = source[index].y
+            let dx = destination[index].x
+            let dy = destination[index].y
+            xx += x * x
+            xy += x * y
+            xSum += x
+            yy += y * y
+            ySum += y
+            count += 1
+            xQx += x * dx
+            yQx += y * dx
+            qX += dx
+            xQy += x * dy
+            yQy += y * dy
+            qY += dy
+        }
+        let normal = [
+            [xx, xy, xSum],
+            [xy, yy, ySum],
+            [xSum, ySum, count]
+        ]
+        guard let xRow = LinearEquations.solve(normal, [xQx, yQx, qX]),
+              let yRow = LinearEquations.solve(normal, [xQy, yQy, qY]) else {
+            return nil
+        }
+        return Affine2D(a: xRow[0], b: xRow[1], tx: xRow[2], c: yRow[0], d: yRow[1], ty: yRow[2])
+    }
+
+    static func homography(from source: [Point2D], to destination: [Point2D]) -> Homography2D? {
+        guard source.count == destination.count, source.count >= 4 else { return nil }
+        let sourceNorm = Normalizer(points: source)
+        let destinationNorm = Normalizer(points: destination)
+        let normalizedSource = source.map(sourceNorm.apply)
+        let normalizedDestination = destination.map(destinationNorm.apply)
+
+        var normal = Array(repeating: Array(repeating: 0.0, count: 8), count: 8)
+        var rightHand = Array(repeating: 0.0, count: 8)
+        for index in normalizedSource.indices {
+            let x = normalizedSource[index].x
+            let y = normalizedSource[index].y
+            let dx = normalizedDestination[index].x
+            let dy = normalizedDestination[index].y
+            let rows = [
+                ([x, y, 1, 0, 0, 0, -x * dx, -y * dx], dx),
+                ([0, 0, 0, x, y, 1, -x * dy, -y * dy], dy)
+            ]
+            for (row, target) in rows {
+                for col in 0..<8 {
+                    rightHand[col] += row[col] * target
+                    for other in 0..<8 {
+                        normal[col][other] += row[col] * row[other]
+                    }
+                }
+            }
+        }
+        guard let solved = LinearEquations.solve(normal, rightHand), solved.count == 8 else { return nil }
+        let normalized = Homography2D(m: [
+            solved[0], solved[1], solved[2],
+            solved[3], solved[4], solved[5],
+            solved[6], solved[7], 1
+        ])
+        guard let destinationUndo = destinationNorm.matrix.inverted() else { return nil }
+        return destinationUndo.multiplied(by: normalized).multiplied(by: sourceNorm.matrix)
+    }
+
+    /// Drops landmarks that disagree with a similarity fit, then picks the simplest
+    /// warp that explains the rest. A homography is used only when it is clearly better.
+    static func align(source: [Point2D], destination: [Point2D]) -> FaceWarp? {
+        let trimmed = withoutOutliers(source: source, destination: destination)
+        guard trimmed.source.count >= 2,
+              let similarityFit = similarity(from: trimmed.source, to: trimmed.destination) else {
+            return nil
+        }
+        var best = FaceWarp(
+            homography: similarityFit.asHomography,
+            residual: meanResidual(similarityFit.apply, source: trimmed.source, destination: trimmed.destination),
+            model: "similarity"
+        )
+        if let affineFit = affine(from: trimmed.source, to: trimmed.destination) {
+            let residual = meanResidual(affineFit.apply, source: trimmed.source, destination: trimmed.destination)
+            if residual <= best.residual * 1.02 {
+                best = FaceWarp(homography: affineFit.asHomography, residual: residual, model: "affine")
+            }
+        }
+        if let perspective = homography(from: trimmed.source, to: trimmed.destination),
+           perspectiveIsCalm(perspective, around: trimmed.destination) {
+            let residual = meanResidual(perspective.apply, source: trimmed.source, destination: trimmed.destination)
+            if residual < best.residual * 0.9 {
+                best = FaceWarp(homography: perspective, residual: residual, model: "homography")
+            }
+        }
+        return best
+    }
+
+    /// Piecewise warp. Each triangle gets its own affine, so a turned head can
+    /// stretch the jaw without dragging the eyes.
+    static func mesh(source: [Point2D], destination: [Point2D]) -> [MeshTriangle] {
+        guard source.count == destination.count, source.count >= 3 else { return [] }
+        let sourceCenter = centroid(source)
+        let destinationCenter = centroid(destination)
+        let order = destination.indices.sorted { left, right in
+            angle(destination[left], around: destinationCenter) < angle(destination[right], around: destinationCenter)
+        }
+        var triangles: [MeshTriangle] = []
+        for index in order.indices {
+            let first = order[index]
+            let second = order[(index + 1) % order.count]
+            let destinationTriangle = [destinationCenter, destination[first], destination[second]]
+            let sourceTriangle = [sourceCenter, source[first], source[second]]
+            guard abs(signedArea(destinationTriangle)) > 1e-8,
+                  let toSource = affine(from: destinationTriangle, to: sourceTriangle) else {
+                continue
+            }
+            triangles.append(MeshTriangle(destination: destinationTriangle, toSource: toSource))
+        }
+        return triangles
+    }
+
+    /// Where a base-photo pixel should sample the donor. The mesh wins inside the face.
+    static func sourcePoint(at destination: Point2D, mesh triangles: [MeshTriangle], fallback: Homography2D) -> Point2D {
+        for triangle in triangles where contains(destination, triangle: triangle.destination) {
+            return triangle.toSource.apply(destination)
+        }
+        return fallback.inverted()?.apply(destination) ?? destination
+    }
+
+    static func meanResidual(
+        _ transform: (Point2D) -> Point2D,
+        source: [Point2D],
+        destination: [Point2D]
+    ) -> Double {
+        guard source.count == destination.count, !source.isEmpty else { return .infinity }
+        let total = zip(source, destination).reduce(0.0) { sum, pair in
+            sum + transform(pair.0).distance(to: pair.1)
+        }
+        return total / Double(source.count)
+    }
+
+    /// A swap whose landmarks still miss by more than this should be flagged, not pasted.
+    static func isReliable(residual: Double, faceWidth: Double) -> Bool {
+        guard residual.isFinite, faceWidth > 1 else { return false }
+        return residual <= max(4.0, faceWidth * 0.08)
+    }
+
+    /// Moves one face box onto another when landmarks are missing. No rotation.
+    static func similarityMatching(sourceBox: Rect2D, to destinationBox: Rect2D) -> Similarity2D {
+        let scale = destinationBox.width / max(sourceBox.width, 1)
+        return Similarity2D(
+            scale: scale,
+            rotation: 0,
+            translationX: destinationBox.midX - scale * sourceBox.midX,
+            translationY: destinationBox.midY - scale * sourceBox.midY
+        )
+    }
+
+    private static func withoutOutliers(
+        source: [Point2D],
+        destination: [Point2D]
+    ) -> (source: [Point2D], destination: [Point2D]) {
+        guard source.count == destination.count, source.count >= 4,
+              let rough = similarity(from: source, to: destination) else {
+            return (source, destination)
+        }
+        let residuals = zip(source, destination).map { rough.apply($0).distance(to: $1) }
+        let median = residuals.sorted()[residuals.count / 2]
+        let limit = max(median * 3, 1e-3)
+        var keptSource: [Point2D] = []
+        var keptDestination: [Point2D] = []
+        for index in source.indices where residuals[index] <= limit {
+            keptSource.append(source[index])
+            keptDestination.append(destination[index])
+        }
+        guard keptSource.count >= 2 else { return (source, destination) }
+        return (keptSource, keptDestination)
+    }
+
+    private static func perspectiveIsCalm(_ homography: Homography2D, around points: [Point2D]) -> Bool {
+        let center = centroid(points)
+        let square = [
+            Point2D(x: center.x - 10, y: center.y - 10),
+            Point2D(x: center.x + 10, y: center.y - 10),
+            Point2D(x: center.x + 10, y: center.y + 10),
+            Point2D(x: center.x - 10, y: center.y + 10)
+        ]
+        let mapped = square.map(homography.apply)
+        guard mapped.allSatisfy({ $0.x.isFinite && $0.y.isFinite }) else { return false }
+        let area = abs(signedArea([mapped[0], mapped[1], mapped[2]])) + abs(signedArea([mapped[0], mapped[2], mapped[3]]))
+        guard area > 20 else { return false }
+        let width = mapped[1].distance(to: mapped[0])
+        let height = mapped[3].distance(to: mapped[0])
+        guard width > 1, height > 1 else { return false }
+        return max(width, height) / min(width, height) < 8
+    }
+
+    private static func centroid(_ points: [Point2D]) -> Point2D {
+        let count = Double(points.count)
+        let x = points.reduce(0.0) { $0 + $1.x } / count
+        let y = points.reduce(0.0) { $0 + $1.y } / count
+        return Point2D(x: x, y: y)
+    }
+
+    private static func angle(_ point: Point2D, around center: Point2D) -> Double {
+        atan2(point.y - center.y, point.x - center.x)
+    }
+
+    private static func signedArea(_ triangle: [Point2D]) -> Double {
+        guard triangle.count >= 3 else { return 0 }
+        return (triangle[1].x - triangle[0].x) * (triangle[2].y - triangle[0].y)
+            - (triangle[2].x - triangle[0].x) * (triangle[1].y - triangle[0].y)
+    }
+
+    private static func contains(_ point: Point2D, triangle: [Point2D]) -> Bool {
+        guard triangle.count == 3 else { return false }
+        let area = signedArea(triangle)
+        guard abs(area) > 1e-12 else { return false }
+        let a = ((triangle[1].y - triangle[2].y) * (point.x - triangle[2].x)
+            + (triangle[2].x - triangle[1].x) * (point.y - triangle[2].y)) / area
+        let b = ((triangle[2].y - triangle[0].y) * (point.x - triangle[2].x)
+            + (triangle[0].x - triangle[2].x) * (point.y - triangle[2].y)) / area
+        let c = 1 - a - b
+        return a >= -1e-6 && b >= -1e-6 && c >= -1e-6
+    }
+}
+
+private struct Normalizer {
+    var matrix: Homography2D
+
+    init(points: [Point2D]) {
+        let count = Double(points.count)
+        let centerX = points.reduce(0.0) { $0 + $1.x } / count
+        let centerY = points.reduce(0.0) { $0 + $1.y } / count
+        let meanDistance = points.reduce(0.0) { sum, point in
+            let dx = point.x - centerX
+            let dy = point.y - centerY
+            return sum + (dx * dx + dy * dy).squareRoot()
+        } / count
+        let scale = meanDistance > 1e-9 ? 2.0.squareRoot() / meanDistance : 1
+        matrix = Homography2D(m: [
+            scale, 0, -scale * centerX,
+            0, scale, -scale * centerY,
+            0, 0, 1
+        ])
+    }
+
+    func apply(_ point: Point2D) -> Point2D {
+        matrix.apply(point)
+    }
+}
+
+enum LinearEquations {
+    static func solve(_ matrix: [[Double]], _ rightHand: [Double]) -> [Double]? {
+        let count = rightHand.count
+        guard matrix.count == count, matrix.allSatisfy({ $0.count == count }) else { return nil }
+        var a = matrix
+        var b = rightHand
+        for column in 0..<count {
+            var pivot = column
+            var best = abs(a[column][column])
+            for row in (column + 1)..<count where abs(a[row][column]) > best {
+                best = abs(a[row][column])
+                pivot = row
+            }
+            guard best > 1e-12 else { return nil }
+            if pivot != column {
+                a.swapAt(pivot, column)
+                b.swapAt(pivot, column)
+            }
+            let divisor = a[column][column]
+            for index in column..<count {
+                a[column][index] /= divisor
+            }
+            b[column] /= divisor
+            for row in 0..<count where row != column {
+                let factor = a[row][column]
+                if factor == 0 { continue }
+                for index in column..<count {
+                    a[row][index] -= factor * a[column][index]
+                }
+                b[row] -= factor * b[column]
+            }
+        }
+        return b
+    }
+}

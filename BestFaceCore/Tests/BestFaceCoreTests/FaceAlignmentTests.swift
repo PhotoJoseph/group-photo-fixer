@@ -1,0 +1,156 @@
+import XCTest
+#if SWIFT_PACKAGE
+@testable import BestFaceCore
+#else
+@testable import BestFace
+#endif
+
+final class FaceAlignmentTests: XCTestCase {
+    func testSimilarityRecoversRotationScaleAndTranslation() {
+        let original = Similarity2D(
+            scale: 1.5,
+            rotation: .pi / 6,
+            translationX: 40,
+            translationY: -15
+        )
+        let source = facePoints()
+        let destination = source.map(original.apply)
+        let fit = FaceAlignmentMath.similarity(from: source, to: destination)
+        XCTAssertNotNil(fit)
+        XCTAssertEqual(fit?.scale ?? 0, 1.5, accuracy: 1e-6)
+        XCTAssertEqual(fit?.rotation ?? 0, .pi / 6, accuracy: 1e-6)
+        XCTAssertEqual(fit?.translationX ?? 0, 40, accuracy: 1e-5)
+        XCTAssertEqual(fit?.translationY ?? 0, -15, accuracy: 1e-5)
+        assertPointsMatch(fit?.apply, source: source, destination: destination)
+    }
+
+    func testAffineRecoversSkew() {
+        let original = Affine2D(a: 1.2, b: 0.35, tx: 12, c: -0.15, d: 0.9, ty: -4)
+        let source = facePoints()
+        let destination = source.map(original.apply)
+        let fit = FaceAlignmentMath.affine(from: source, to: destination)
+        XCTAssertEqual(fit?.a ?? 0, 1.2, accuracy: 1e-6)
+        XCTAssertEqual(fit?.b ?? 0, 0.35, accuracy: 1e-6)
+        XCTAssertEqual(fit?.tx ?? 0, 12, accuracy: 1e-5)
+        XCTAssertEqual(fit?.c ?? 0, -0.15, accuracy: 1e-6)
+        XCTAssertEqual(fit?.d ?? 0, 0.9, accuracy: 1e-6)
+        XCTAssertEqual(fit?.ty ?? 0, -4, accuracy: 1e-5)
+    }
+
+    func testHomographyRecoversPerspective() {
+        let original = Homography2D(m: [
+            1.15, 0.04, 30,
+            -0.02, 0.92, -12,
+            0.0004, -0.0002, 1
+        ])
+        let source = [
+            Point2D(x: 80, y: 60),
+            Point2D(x: 180, y: 70),
+            Point2D(x: 70, y: 170),
+            Point2D(x: 190, y: 180),
+            Point2D(x: 130, y: 110),
+            Point2D(x: 150, y: 150)
+        ]
+        let destination = source.map(original.apply)
+        let fit = FaceAlignmentMath.homography(from: source, to: destination)
+        XCTAssertNotNil(fit)
+        for index in source.indices {
+            let mapped = fit?.apply(source[index]) ?? .init(x: -999, y: -999)
+            XCTAssertEqual(mapped.x, destination[index].x, accuracy: 0.05)
+            XCTAssertEqual(mapped.y, destination[index].y, accuracy: 0.05)
+        }
+    }
+
+    func testAlignChoosesAffineForSkewAndDropsAnOutlier() {
+        let skewed = Affine2D(a: 1.1, b: 0.4, tx: 8, c: 0.05, d: 0.85, ty: 3)
+        var source = facePoints()
+        var destination = source.map(skewed.apply)
+        source.append(Point2D(x: 4, y: 4))
+        destination.append(Point2D(x: 800, y: -600))
+        let warp = FaceAlignmentMath.align(source: source, destination: destination)
+        XCTAssertNotNil(warp)
+        XCTAssertLessThan(warp?.residual ?? 99, 0.05)
+        for index in 0..<facePoints().count {
+            let mapped = warp?.homography.apply(source[index]) ?? .init(x: -999, y: -999)
+            let expected = skewed.apply(facePoints()[index])
+            XCTAssertEqual(mapped.x, expected.x, accuracy: 0.2)
+            XCTAssertEqual(mapped.y, expected.y, accuracy: 0.2)
+        }
+    }
+
+    func testAlignRecoversAKnownRotationEvenWithAnOutlier() {
+        let original = Similarity2D(scale: 0.8, rotation: -0.4, translationX: -20, translationY: 35)
+        var source = facePoints()
+        var destination = source.map(original.apply)
+        source.append(Point2D(x: 1, y: 1))
+        destination.append(Point2D(x: -500, y: 700))
+        let warp = FaceAlignmentMath.align(source: source, destination: destination)
+        for index in 0..<facePoints().count {
+            let mapped = warp?.homography.apply(facePoints()[index]) ?? .init(x: 0, y: 0)
+            XCTAssertEqual(mapped.distance(to: original.apply(facePoints()[index])), 0, accuracy: 0.15)
+        }
+        XCTAssertLessThan(warp?.residual ?? 99, 0.05)
+    }
+
+    func testMeshFollowsAnAffineInsideTheFace() {
+        let original = Affine2D(a: 1.3, b: -0.2, tx: 5, c: 0.1, d: 0.7, ty: -2)
+        let source = facePoints()
+        let destination = source.map(original.apply)
+        guard let inverse = FaceAlignmentMath.affine(from: destination, to: source) else {
+            return XCTFail("Expected an inverse affine")
+        }
+        let triangles = FaceAlignmentMath.mesh(source: source, destination: destination)
+        XCTAssertFalse(triangles.isEmpty)
+        let inside = Point2D(x: 3, y: 2)
+        let sampled = FaceAlignmentMath.sourcePoint(
+            at: original.apply(inside),
+            mesh: triangles,
+            fallback: original.asHomography
+        )
+        XCTAssertEqual(sampled.x, inverse.apply(original.apply(inside)).x, accuracy: 0.05)
+        XCTAssertEqual(sampled.y, inverse.apply(original.apply(inside)).y, accuracy: 0.05)
+        XCTAssertEqual(sampled.distance(to: inside), 0, accuracy: 0.05)
+    }
+
+    func testALargeResidualIsNotReliable() {
+        XCTAssertTrue(FaceAlignmentMath.isReliable(residual: 2, faceWidth: 100))
+        XCTAssertFalse(FaceAlignmentMath.isReliable(residual: 20, faceWidth: 100))
+        XCTAssertFalse(FaceAlignmentMath.isReliable(residual: .infinity, faceWidth: 100))
+    }
+
+    func testBoxSimilarityParksTheSourceFaceOnTheBaseFace() {
+        let source = Rect2D(x: 10, y: 20, width: 40, height: 50)
+        let destination = Rect2D(x: 200, y: 80, width: 80, height: 90)
+        let fit = FaceAlignmentMath.similarityMatching(sourceBox: source, to: destination)
+        let mapped = fit.apply(source.center)
+        XCTAssertEqual(mapped.x, destination.midX, accuracy: 1e-6)
+        XCTAssertEqual(mapped.y, destination.midY, accuracy: 1e-6)
+        XCTAssertEqual(fit.scale, 2, accuracy: 1e-6)
+    }
+
+    private func facePoints() -> [Point2D] {
+        [
+            Point2D(x: 0, y: 0),
+            Point2D(x: 12, y: 1),
+            Point2D(x: 1, y: 10),
+            Point2D(x: 11, y: 9),
+            Point2D(x: 6, y: 5),
+            Point2D(x: 4, y: 7)
+        ]
+    }
+
+    private func assertPointsMatch(
+        _ transform: ((Point2D) -> Point2D)?,
+        source: [Point2D],
+        destination: [Point2D]
+    ) {
+        guard let transform else {
+            return XCTFail("Missing transform")
+        }
+        for index in source.indices {
+            let mapped = transform(source[index])
+            XCTAssertEqual(mapped.x, destination[index].x, accuracy: 1e-5)
+            XCTAssertEqual(mapped.y, destination[index].y, accuracy: 1e-5)
+        }
+    }
+}
