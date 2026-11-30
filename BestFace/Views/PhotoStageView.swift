@@ -21,6 +21,9 @@ struct PhotoStageView: View {
                             .resizable()
                             .scaledToFit()
                             .frame(width: geo.size.width, height: geo.size.height)
+                            .scaleEffect(scale, anchor: .center)
+                            .offset(offset)
+                            .animation(.easeInOut(duration: 0.22), value: session.renderGeneration)
                             .accessibilityLabel(showOriginal ? "Original photo" : "Blended photo")
                         ForEach(Array(session.people.enumerated()), id: \.element.id) { index, person in
                             let rect = LayoutGuide.viewRect(
@@ -33,14 +36,7 @@ struct PhotoStageView: View {
                             faceButton(person: person, number: index + 1, rect: rect, in: geo.size, image: image)
                         }
                     }
-                    if image != nil && !showOriginal && session.isUpdating {
-                        ProgressView()
-                            .controlSize(.large)
-                            .tint(.white)
-                    }
                 }
-                .scaleEffect(scale, anchor: .center)
-                .offset(offset)
                 .frame(width: geo.size.width, height: geo.size.height)
                 .contentShape(Rectangle())
                 .gesture(magnify)
@@ -133,30 +129,42 @@ struct PhotoStageView: View {
         }
     }
 
+    /// A point on the unscaled photo, after the pinch and pan, in the view.
+    private func screenPoint(x: Double, y: Double, in size: CGSize) -> CGPoint {
+        let centerX = Double(size.width) / 2
+        let centerY = Double(size.height) / 2
+        return CGPoint(
+            x: centerX + (x - centerX) * Double(scale) + Double(offset.width),
+            y: centerY + (y - centerY) * Double(scale) + Double(offset.height)
+        )
+    }
+
     private func faceButton(person: ReviewPerson, number: Int, rect: Rect2D, in size: CGSize, image: UIImage) -> some View {
         let selected = session.selectedPersonID == person.id
+        let boxCenter = screenPoint(x: rect.midX, y: rect.midY, in: size)
+        let boxWidth = max(rect.width * Double(scale), 44)
+        let boxHeight = max(rect.height * Double(scale), 44)
         return Button {
             session.selectedPersonID = person.id
             focusSelection(in: size, image: image)
         } label: {
-            ZStack(alignment: .topLeading) {
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .strokeBorder(selected ? Color.accentColor : Color.white.opacity(0.9), lineWidth: selected ? 3 : 1.5)
-                    .background(
-                        (selected ? Color.accentColor : Color.white).opacity(selected ? 0.18 : 0.04),
-                        in: RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    )
-                Text("\(number)")
-                    .font(.caption.weight(.bold))
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 3)
-                    .background(.black.opacity(0.6), in: Capsule())
-                    .padding(4)
-            }
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .strokeBorder(selected ? Color.accentColor : Color.white.opacity(0.9), lineWidth: selected ? 2.5 : 1.5)
+                .background(
+                    (selected ? Color.accentColor : Color.white).opacity(selected ? 0.12 : 0.02),
+                    in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+                )
+                .overlay(alignment: .topTrailing) {
+                    Text("\(number)")
+                        .font(.caption2.weight(.bold))
+                        .foregroundStyle(.white)
+                        .frame(width: 18, height: 18)
+                        .background(.black.opacity(0.72), in: Circle())
+                        .offset(x: 6, y: -6)
+                }
         }
-        .frame(width: max(CGFloat(rect.width), 44), height: max(CGFloat(rect.height), 44))
-        .position(x: CGFloat(rect.midX), y: CGFloat(rect.midY))
+        .frame(width: CGFloat(boxWidth), height: CGFloat(boxHeight))
+        .position(boxCenter)
         .accessibilityLabel("Face \(number)")
         .accessibilityHint("Zooms to this face and shows the other versions")
         .accessibilityAddTraits(selected ? .isSelected : [])

@@ -190,13 +190,14 @@ enum FaceReading {
         let rightEye = LandmarkGeometry.center(rightEyePoints)
         let nosePoints = pixels(points(regions?.nose))
         let noseCrest = pixels(points(regions?.noseCrest))
-        let nose = nosePoints.min(by: { $0.y < $1.y }) ?? noseCrest.last
+        // The bridge stays put when the mouth opens. The tip does not.
+        let nose = noseCrest.max(by: { $0.y < $1.y }) ?? nosePoints.max(by: { $0.y < $1.y })
         let lips = pixels(points(regions?.outerLips))
         let mouthLeft = lips.min(by: { $0.x < $1.x })
         let mouthRight = lips.max(by: { $0.x < $1.x })
         let mouthBottom = lips.min(by: { $0.y < $1.y })
         let mouthCenter = LandmarkGeometry.center(lips)
-        let jaw = FaceLandmarkMap.resample(pixels(points(regions?.faceContour)), count: 8)
+        let jaw = FaceLandmarkMap.resample(pixels(points(regions?.faceContour)), count: 24)
         var foreheadLeft: Point2D?
         var foreheadCenter: Point2D?
         var foreheadRight: Point2D?

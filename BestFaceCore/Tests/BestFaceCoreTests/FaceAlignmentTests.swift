@@ -153,6 +153,27 @@ final class FaceAlignmentTests: XCTestCase {
         XCTAssertFalse(FaceAlignmentMath.meshIsTorn(mesh, fallback: original.asHomography, region: region))
     }
 
+    func testAReflectionDoesNotCountAsLandingOnTheFace() {
+        let source = facePoints()
+        let mirrored = Homography2D(m: [-1, 0, 10, 0, 1, 0, 0, 0, 1])
+        XCTAssertTrue(FaceAlignmentMath.isReflection(mirrored))
+        XCTAssertFalse(FaceAlignmentMath.landsOnFeatures(
+            source: source,
+            destination: source.map(mirrored.apply),
+            homography: mirrored,
+            faceWidth: 14
+        ))
+    }
+
+    func testEyesStayAboveTheMouthAfterASmallRotation() {
+        let turn = Similarity2D(scale: 1, rotation: 0.2, translationX: 3, translationY: 1)
+        let left = Point2D(x: 0, y: 0)
+        let right = Point2D(x: 10, y: 1)
+        XCTAssertTrue(FaceAlignmentMath.keepsUpright(turn.asHomography, leftEye: left, rightEye: right))
+        let flip = Homography2D(m: [1, 0, 0, 0, -1, 0, 0, 0, 1])
+        XCTAssertFalse(FaceAlignmentMath.keepsUpright(flip, leftEye: left, rightEye: right))
+    }
+
     func testALargeResidualIsNotReliable() {
         XCTAssertTrue(FaceAlignmentMath.isReliable(residual: 2, faceWidth: 100))
         XCTAssertFalse(FaceAlignmentMath.isReliable(residual: 20, faceWidth: 100))

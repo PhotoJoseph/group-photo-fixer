@@ -23,6 +23,7 @@ struct PreparedSwap: Sendable, Equatable {
 enum FaceBlend {
     static func paste(base: CGImage, source: CGImage, swap: PreparedSwap) -> CGImage? {
         let rawContour = swap.maskContour.count >= 3 ? swap.maskContour : ellipsePoints(swap.destinationBox)
+        // A hull cannot pinch a hole through the cheek. The points themselves stay inside the jaw.
         let contour = convexHull(rawContour)
         let faceWidth = max(swap.destinationBox.width, 1)
         let feather = max(2, Int((faceWidth * 0.055).rounded()))
@@ -55,8 +56,12 @@ enum FaceBlend {
         ), let solid = rasterMask(contour: localContour, bounds: local, width: warped.width, height: warped.height) else {
             return base
         }
-        let mask = blur(solid, width: warped.width, height: warped.height, radius: feather)
-        let ring = blur(solid, width: warped.width, height: warped.height, radius: max(feather, Int((faceWidth * 0.12).rounded())))
+        let erodeRadius = max(2, Int((faceWidth * 0.045).rounded()))
+        let eroded = erode(solid, width: warped.width, height: warped.height, radius: erodeRadius)
+        let softened = blur(eroded, width: warped.width, height: warped.height, radius: max(2, Int((faceWidth * 0.045).rounded())))
+        // Feather stays inside the jaw. It must not bleed out into the hair.
+        let mask = zip(softened, solid).map { $0 * $1 }
+        let ring = blur(solid, width: warped.width, height: warped.height, radius: max(feather, Int((faceWidth * 0.08).rounded())))
         matchColor(&warped, solid: solid, ring: ring, base: canvas, bounds: local)
         blend(warped, mask: mask, onto: &canvas, bounds: local)
         guard let patch = canvas.makeImage() else { return base }
@@ -243,6 +248,30 @@ enum FaceBlend {
             }
         }
         return mask
+    }
+
+    /// Shrinks the solid face so the soft edge sits on skin, not in the hair.
+    private static func erode(_ mask: [Float], width: Int, height: Int, radius: Int) -> [Float] {
+        guard radius > 0 else { return mask }
+        var output = [Float](repeating: 0, count: mask.count)
+        for row in 0..<height {
+            for column in 0..<width {
+                var lowest: Float = 1
+                var empty = false
+                for y in (row - radius)...(row + radius) where !empty {
+                    for x in (column - radius)...(column + radius) {
+                        if y < 0 || x < 0 || y >= height || x >= width || mask[y * width + x] < 0.5 {
+                            empty = true
+                            lowest = 0
+                            break
+                        }
+                        lowest = min(lowest, mask[y * width + x])
+                    }
+                }
+                output[row * width + column] = empty ? 0 : lowest
+            }
+        }
+        return output
     }
 
     private static func blur(_ mask: [Float], width: Int, height: Int, radius: Int) -> [Float] {

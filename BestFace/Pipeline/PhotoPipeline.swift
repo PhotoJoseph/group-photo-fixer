@@ -209,14 +209,16 @@ enum PhotoPipeline {
             let versions = person.appearance.keys.sorted().map { shot -> FaceVersion in
                 let face = faces[shot][person.appearance[shot]!]
                 let swap = swaps.first { $0.personID == person.id && $0.shotIndex == shot }
-                let thumbnail = alignedFaceThumbnail(
-                    image: images[shot],
-                    window: previewWindow,
-                    homography: swap?.homography ?? .identity,
-                    mesh: swap?.mesh ?? [],
-                    placement: swap?.placement ?? .identity
-                )
                 let canUse = shot == base || swap?.acceptable == true
+                let thumbnail = faceThumbnailJPEG(
+                    image: images[shot],
+                    face: face,
+                    window: previewWindow,
+                    homography: canUse ? (swap?.homography ?? .identity) : .identity,
+                    mesh: canUse ? (swap?.mesh ?? []) : [],
+                    placement: swap?.placement ?? .identity,
+                    warp: shot != base && canUse
+                )
                 return FaceVersion(
                     shotIndex: shot,
                     score: face.score,
@@ -321,16 +323,14 @@ enum PhotoPipeline {
         donor: ReadFace,
         baseFace: ReadFace
     ) -> PreparedSwap {
-        let stable = donor.landmarks.stableCorrespondence(with: baseFace.landmarks)
-        let pair = stable.source.count >= 3
-            ? stable
-            : donor.landmarks.correspondence(with: baseFace.landmarks)
-        let fitted = FaceAlignmentMath.align(source: pair.source, destination: pair.destination)
+        let pair = donor.landmarks.anchorCorrespondence(with: baseFace.landmarks)
+        // Similarity only: one scale, one rotation, one slide. An affine fit
+        // was skewing the cheeks off the eyes.
         let homography: Homography2D
         let residual: Double
-        if let fitted, pair.source.count >= 3 {
-            homography = fitted.homography
-            residual = fitted.residual
+        if let similarity = FaceAlignmentMath.similarity(from: pair.source, to: pair.destination), pair.source.count >= 2 {
+            homography = similarity.asHomography
+            residual = FaceAlignmentMath.meanResidual(similarity.apply, source: pair.source, destination: pair.destination)
         } else {
             let boxFit = FaceAlignmentMath.similarityMatching(
                 sourceBox: donor.pixelEllipse,
@@ -348,14 +348,32 @@ enum PhotoPipeline {
             faceWidth: baseFace.pixelEllipse.width
         )
         let placement = Homography2D.identity
-        let acceptable: Bool
-        if pair.source.count >= 3 {
-            acceptable = FaceAlignmentMath.isReliable(residual: residual, faceWidth: baseFace.pixelEllipse.width)
+        let hasEyes = donor.landmarks.leftEye != nil && donor.landmarks.rightEye != nil
+            && baseFace.landmarks.leftEye != nil && baseFace.landmarks.rightEye != nil
+        let upright: Bool
+        if let left = donor.landmarks.leftEye, let right = donor.landmarks.rightEye {
+            upright = FaceAlignmentMath.keepsUpright(homography, leftEye: left, rightEye: right)
         } else {
-            let scale = baseFace.pixelEllipse.width / max(donor.pixelEllipse.width, 1)
-            acceptable = scale > 0.35 && scale < 3
+            upright = false
         }
-        let contour = baseFace.landmarks.maskContour()
+        // A face turned away has a much narrower gap between the eyes.
+        let lookingAtCamera: Bool
+        if let donorSpacing = donor.eyeSpacing, let baseSpacing = baseFace.eyeSpacing, baseSpacing > 0.04 {
+            lookingAtCamera = donorSpacing > baseSpacing * 0.62
+        } else {
+            lookingAtCamera = hasEyes
+        }
+        // Each face is judged alone. A turned-away neighbor does not fail this one.
+        let acceptable = hasEyes
+            && lookingAtCamera
+            && upright
+            && FaceAlignmentMath.landsOnFeatures(
+                source: pair.source,
+                destination: pair.destination,
+                homography: homography,
+                faceWidth: baseFace.pixelEllipse.width
+            )
+        let contour = baseFace.landmarks.skinOutline()
         return PreparedSwap(
             personID: personID,
             shotIndex: shot,
@@ -377,6 +395,31 @@ enum PhotoPipeline {
         let maxX = min(Double(image.width), box.maxX + padX)
         let maxY = min(Double(image.height), box.maxY + padY)
         return Rect2D(x: minX, y: minY, width: max(1, maxX - minX), height: max(1, maxY - minY))
+    }
+
+    /// The base shot is cropped upright from its own pixels. A usable alternate
+    /// is warped into that same frame. Anything we will not paste is cropped
+    /// from the shot itself, so a bad warp cannot turn the thumbnail over.
+    private static func faceThumbnailJPEG(
+        image: CGImage,
+        face: ReadFace,
+        window: Rect2D,
+        homography: Homography2D,
+        mesh: [MeshTriangle],
+        placement: Homography2D,
+        warp: Bool
+    ) -> Data {
+        if warp {
+            return alignedFaceThumbnail(
+                image: image,
+                window: window,
+                homography: homography,
+                mesh: mesh,
+                placement: placement
+            )
+        }
+        let box = paddedFaceCrop(topLeftNormalized(face.visionBox))
+        return ImageCoding.cropThumbnail(image, normalizedTopLeft: box, maxPixel: 220) ?? Data()
     }
 
     private static func alignedFaceThumbnail(

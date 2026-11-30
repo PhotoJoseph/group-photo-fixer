@@ -73,6 +73,8 @@ final class SessionModel {
     var note: String?
     var isUpdating = false
     var isSaving = false
+    /// Bumps when the blended picture changes, so the preview can crossfade.
+    var renderGeneration = 0
 
     /// True after Save has written the current blended picture.
     private(set) var resultWasSaved = false
@@ -341,8 +343,10 @@ final class SessionModel {
         selectedPersonID = nil
         isUpdating = false
         resultWasSaved = false
+        renderGeneration += 1
         renderCache.removeAll()
         renderCache[choiceKey()] = output.resultJPEG
+        precacheCandidates()
     }
 
     private func clearReview() {
@@ -377,10 +381,9 @@ final class SessionModel {
             resultJPEG = cached
             resultImage = UIImage(data: cached)
             resultWasSaved = false
-            isUpdating = false
+            renderGeneration += 1
             return
         }
-        isUpdating = true
         renderTask = Task {
             let rendered = await Task.detached(priority: .userInitiated) {
                 FaceCompositor.render(plan: plan, choices: choicesCopy)
@@ -391,13 +394,43 @@ final class SessionModel {
                 resultImage = UIImage(data: rendered.jpeg)
                 renderCache[key] = rendered.jpeg
                 resultWasSaved = false
+                renderGeneration += 1
                 if rendered.skippedSwaps > 0 {
                     note = "A face that didn't land in the right place was left unchanged."
                 }
             } else {
                 notice = .message("That face couldn't be swapped in. The picture was left as it was.")
             }
-            isUpdating = false
+        }
+    }
+
+    /// Builds every face's other shots in the background, so the first tap is already done.
+    private func precacheCandidates() {
+        guard let plan else { return }
+        var jobs: [(String, [Int: Int])] = []
+        for person in people {
+            for version in person.versions where version.canUse {
+                var next = automaticChoices
+                next[person.id] = version.shotIndex
+                let key = next.keys.sorted().map { "\($0)=\(next[$0] ?? -1)" }.joined(separator: ",")
+                if renderCache[key] == nil {
+                    jobs.append((key, next))
+                }
+            }
+        }
+        guard !jobs.isEmpty else { return }
+        Task.detached(priority: .utility) {
+            var made: [String: Data] = [:]
+            for (key, choices) in jobs {
+                if let rendered = FaceCompositor.render(plan: plan, choices: choices) {
+                    made[key] = rendered.jpeg
+                }
+            }
+            await MainActor.run {
+                for (key, data) in made where self.renderCache[key] == nil {
+                    self.renderCache[key] = data
+                }
+            }
         }
     }
 

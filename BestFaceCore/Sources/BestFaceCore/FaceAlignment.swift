@@ -369,6 +369,40 @@ enum FaceAlignmentMath {
         return total / Double(source.count)
     }
 
+    /// True when the warp mirrors the face. A mirror turns a mouth into a tear.
+    static func isReflection(_ homography: Homography2D) -> Bool {
+        let det = homography.m[0] * homography.m[4] - homography.m[1] * homography.m[3]
+        return det <= 0
+    }
+
+    /// True when a point above the eyes stays above them after the warp.
+    static func keepsUpright(_ homography: Homography2D, leftEye: Point2D, rightEye: Point2D) -> Bool {
+        let span = max(leftEye.distance(to: rightEye), 1)
+        let mid = Point2D(x: (leftEye.x + rightEye.x) / 2, y: (leftEye.y + rightEye.y) / 2)
+        let acrossX = (rightEye.x - leftEye.x) / span
+        let acrossY = (rightEye.y - leftEye.y) / span
+        let above = Point2D(x: mid.x - acrossY * span * 0.5, y: mid.y + acrossX * span * 0.5)
+        let mappedEye = homography.apply(mid)
+        let mappedAbove = homography.apply(above)
+        return mappedAbove.y > mappedEye.y
+    }
+
+    /// True when the eyes, nose, and mouth corners land on the target face.
+    static func landsOnFeatures(
+        source: [Point2D],
+        destination: [Point2D],
+        homography: Homography2D,
+        faceWidth: Double
+    ) -> Bool {
+        guard source.count == destination.count, source.count >= 3, faceWidth > 1 else { return false }
+        guard !isReflection(homography) else { return false }
+        let limit = faceWidth * 0.12
+        for (from, to) in zip(source, destination) {
+            if homography.apply(from).distance(to: to) > limit { return false }
+        }
+        return true
+    }
+
     /// A swap whose landmarks still miss by more than this should be flagged, not pasted.
     static func isReliable(residual: Double, faceWidth: Double) -> Bool {
         guard residual.isFinite, faceWidth > 1 else { return false }
@@ -529,6 +563,60 @@ struct FaceLandmarkMap: Equatable, Sendable {
         add(foreheadCenter, destination.foreheadCenter)
         add(foreheadRight, destination.foreheadRight)
         return (sourcePoints, destinationPoints)
+    }
+
+    /// The eyes and the nose bridge. Mouth corners move when someone laughs,
+    /// so they are not allowed to pull the whole face off the eyes.
+    func anchorCorrespondence(with destination: FaceLandmarkMap) -> (source: [Point2D], destination: [Point2D]) {
+        var sourcePoints: [Point2D] = []
+        var destinationPoints: [Point2D] = []
+        func add(_ source: Point2D?, _ target: Point2D?) {
+            guard let source, let target else { return }
+            sourcePoints.append(source)
+            destinationPoints.append(target)
+        }
+        add(leftEye, destination.leftEye)
+        add(rightEye, destination.rightEye)
+        add(nose, destination.nose)
+        return (sourcePoints, destinationPoints)
+    }
+
+    /// A closed skin outline: the cheeks and chin, shut across the brow.
+    /// The sides are pulled in so hair beside the face stays outside.
+    func skinOutline() -> [Point2D] {
+        guard jaw.count >= 5, let leftEye, let rightEye else { return jaw }
+        let span = max(leftEye.distance(to: rightEye), 1)
+        // Drop only the last point at each temple. The rest of the jaw is skin.
+        let cheek = jaw.count > 6 ? Array(jaw.dropFirst(1).dropLast(1)) : jaw
+        guard cheek.count >= 3 else { return jaw }
+        let mid = Point2D(x: (leftEye.x + rightEye.x) / 2, y: (leftEye.y + rightEye.y) / 2)
+        var upX = 0.0
+        var upY = 1.0
+        if let nose {
+            upX = mid.x - nose.x
+            upY = mid.y - nose.y
+            let length = max((upX * upX + upY * upY).squareRoot(), 1)
+            upX /= length
+            upY /= length
+        }
+        let acrossX = (rightEye.x - leftEye.x) / span
+        let acrossY = (rightEye.y - leftEye.y) / span
+        let lift = span * 0.28
+        let half = span * 0.62
+        let browCenter = Point2D(x: mid.x + upX * lift, y: mid.y + upY * lift)
+        let browLeft = Point2D(x: browCenter.x - acrossX * half, y: browCenter.y - acrossY * half)
+        let browRight = Point2D(x: browCenter.x + acrossX * half, y: browCenter.y + acrossY * half)
+        var outline = cheek
+        if let last = cheek.last, last.distance(to: browRight) <= last.distance(to: browLeft) {
+            outline.append(browRight)
+            outline.append(browCenter)
+            outline.append(browLeft)
+        } else {
+            outline.append(browLeft)
+            outline.append(browCenter)
+            outline.append(browRight)
+        }
+        return outline
     }
 
     /// Eyes, nose, jaw, and forehead. The mouth is left out so an open smile
