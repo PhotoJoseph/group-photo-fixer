@@ -125,6 +125,73 @@ final class LayoutGuideTests: XCTestCase {
         XCTAssertEqual(frames.photo.width + frames.panel.width, 780, accuracy: 0.001)
     }
 
+    func testALandscapePhotoOnTheOpenDuoUsesTheFullWidth() {
+        // Joseph's cave selfie is wider than it is tall. The controls go underneath
+        // so the picture is not letterboxed beside a side column.
+        let frames = LayoutGuide.frames(
+            width: 669,
+            height: 951,
+            horizontalRegular: false,
+            division: nil,
+            innerScreenOpen: true,
+            photoAspect: 1.5
+        )
+        XCTAssertFalse(frames.sideBySide)
+        XCTAssertEqual(frames.photo.width, 669, accuracy: 0.001)
+        XCTAssertEqual(frames.photo.maxY, frames.panel.y, accuracy: 0.001)
+        XCTAssertFalse(frames.photo.intersects(frames.panel))
+        let sidePanel = min(420, max(280, 669 * 0.34))
+        let sidePane = Rect2D(x: 0, y: 0, width: 669 - sidePanel, height: 951)
+        XCTAssertGreaterThan(
+            LayoutGuide.displayedPhotoArea(pane: frames.photo, photoAspect: 1.5),
+            LayoutGuide.displayedPhotoArea(pane: sidePane, photoAspect: 1.5)
+        )
+    }
+
+    func testAPortraitPhotoOnTheOpenDuoKeepsTheSideColumn() {
+        let frames = LayoutGuide.frames(
+            width: 669,
+            height: 951,
+            horizontalRegular: false,
+            division: nil,
+            innerScreenOpen: true,
+            photoAspect: 0.75
+        )
+        XCTAssertTrue(frames.sideBySide)
+        XCTAssertEqual(frames.photo.height, 951, accuracy: 0.001)
+        XCTAssertGreaterThanOrEqual(frames.photo.width, 320)
+        XCTAssertFalse(frames.photo.intersects(frames.panel))
+    }
+
+    func testANarrowPhoneStaysStackedEvenForAPortraitPhoto() {
+        let frames = LayoutGuide.frames(
+            width: 393,
+            height: 700,
+            horizontalRegular: false,
+            division: nil,
+            photoAspect: 0.75
+        )
+        XCTAssertFalse(frames.sideBySide)
+        XCTAssertEqual(frames.photo.width, 393, accuracy: 0.001)
+    }
+
+    func testZoomKeepsAFaceInTheBandBetweenTheButtonsAndTheSheet() {
+        let face = Rect2D(x: 80, y: 40, width: 50, height: 60)
+        let zoom = LayoutGuide.zoomOntoFace(
+            face: face,
+            containerWidth: 300,
+            containerHeight: 500,
+            visibleTop: 80,
+            visibleBottom: 180
+        )
+        let centerY = 250.0
+        let visibleCenterY = 80.0 + (500.0 - 80.0 - 180.0) / 2.0
+        let landedY = centerY + (face.midY - centerY) * zoom.scale + zoom.offsetY
+        XCTAssertEqual(landedY, visibleCenterY, accuracy: 0.5)
+        XCTAssertGreaterThan(landedY - face.height * zoom.scale / 2, 70.0)
+        XCTAssertLessThan(landedY + face.height * zoom.scale / 2, 330.0)
+    }
+
     func testATinyWindowDoesNotCrash() {
         XCTAssertEqual(LayoutGuide.frames(width: 0, height: 0, horizontalRegular: false, division: nil), .empty)
     }

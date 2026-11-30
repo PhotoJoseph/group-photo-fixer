@@ -34,12 +34,20 @@ enum LayoutGuide {
         height: Double,
         horizontalRegular: Bool,
         division: DivisionBox?,
-        innerScreenOpen: Bool = false
+        innerScreenOpen: Bool = false,
+        photoAspect: Double? = nil
     ) -> LayoutFrames {
         guard width > 1, height > 1 else { return .empty }
 
         if let division, division.width > 0.5, division.height > 0.5 {
             return frames(width: width, height: height, division: division)
+        }
+
+        // The panel follows the photo, not only the window. A wide photo keeps
+        // the full width with the controls underneath. A tall photo uses the
+        // side column when that column still leaves the picture room.
+        if let photoAspect, photoAspect > 0.05 {
+            return frames(width: width, height: height, photoAspect: photoAspect)
         }
 
         // A tall page, such as an iPad in portrait, stays stacked so the photo
@@ -109,15 +117,79 @@ enum LayoutGuide {
     }
 
     /// Enlarges a face box (already in view points, top-left) until it fills the window,
-    /// and slides it to the center. Scale never goes below 1.
-    static func zoomOntoFace(face: Rect2D, containerWidth: Double, containerHeight: Double) -> PhotoZoom {
+    /// and slides it to the center. Scale never goes below 1 when the whole window is clear.
+    /// `visibleTop` and `visibleBottom` are points covered by the buttons and the sheet.
+    /// The face is then framed in the clear band between them.
+    static func zoomOntoFace(
+        face: Rect2D,
+        containerWidth: Double,
+        containerHeight: Double,
+        visibleTop: Double = 0,
+        visibleBottom: Double = 0
+    ) -> PhotoZoom {
         guard face.width > 1, face.height > 1, containerWidth > 1, containerHeight > 1 else { return .identity }
-        let scale = min(containerWidth / (face.width * 1.8), containerHeight / (face.height * 1.8))
-        let clamped = min(5, max(1, scale))
+        let top = min(max(0, visibleTop), containerHeight * 0.45)
+        let bottom = min(max(0, visibleBottom), containerHeight * 0.45)
+        let visibleHeight = max(1, containerHeight - top - bottom)
+        let target = min(containerWidth / (face.width * 1.8), visibleHeight / (face.height * 1.8))
+        var scale = min(5, max(1, target))
+        if (top > 0 || bottom > 0),
+           face.width * scale > containerWidth * 0.92 || face.height * scale > visibleHeight * 0.92 {
+            scale = min(containerWidth * 0.92 / face.width, visibleHeight * 0.92 / face.height)
+            scale = min(5, max(0.5, scale))
+        }
+        let centerX = containerWidth / 2
+        let centerY = containerHeight / 2
+        let visibleCenterY = top + visibleHeight / 2
         return PhotoZoom(
-            scale: clamped,
-            offsetX: (containerWidth / 2 - face.midX) * clamped,
-            offsetY: (containerHeight / 2 - face.midY) * clamped
+            scale: scale,
+            offsetX: (centerX - face.midX) * scale,
+            offsetY: visibleCenterY - centerY - (face.midY - centerY) * scale
+        )
+    }
+
+    /// How big the photo actually draws inside a pane, for a width/height aspect.
+    static func displayedPhotoArea(pane: Rect2D, photoAspect: Double) -> Double {
+        guard photoAspect > 0, pane.width > 1, pane.height > 1 else { return 0 }
+        let fitted = aspectFit(
+            imageWidth: photoAspect,
+            imageHeight: 1,
+            containerWidth: pane.width,
+            containerHeight: pane.height
+        )
+        return fitted.width * fitted.height
+    }
+
+    /// A wide photo uses the full width. A tall photo uses the side column when
+    /// that column still leaves a usable picture. A narrow window stays stacked.
+    private static func frames(width: Double, height: Double, photoAspect: Double) -> LayoutFrames {
+        let sidePanel = min(420, max(280, width * 0.34))
+        let sidePhotoWidth = width - sidePanel
+        let side = LayoutFrames(
+            photo: Rect2D(x: 0, y: 0, width: max(0, sidePhotoWidth), height: height),
+            panel: Rect2D(x: max(0, sidePhotoWidth), y: 0, width: min(sidePanel, width), height: height),
+            sideBySide: true
+        )
+        let bottom = bottomPanel(width: width, height: height)
+        let sideArea = displayedPhotoArea(pane: side.photo, photoAspect: photoAspect)
+        let bottomArea = displayedPhotoArea(pane: bottom.photo, photoAspect: photoAspect)
+        let sideIsRoomy = sidePhotoWidth >= 320
+        if photoAspect >= 1 {
+            return bottomArea >= sideArea ? bottom : side
+        }
+        if sideIsRoomy {
+            return side
+        }
+        return bottom
+    }
+
+    private static func bottomPanel(width: Double, height: Double) -> LayoutFrames {
+        let panelHeight = min(200, max(172, height * 0.24))
+        let photoHeight = max(1, height - panelHeight)
+        return LayoutFrames(
+            photo: Rect2D(x: 0, y: 0, width: width, height: photoHeight),
+            panel: Rect2D(x: 0, y: photoHeight, width: width, height: height - photoHeight),
+            sideBySide: false
         )
     }
 

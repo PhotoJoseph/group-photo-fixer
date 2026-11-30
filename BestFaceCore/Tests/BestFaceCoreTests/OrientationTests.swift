@@ -45,8 +45,9 @@ final class OrientationTests: XCTestCase {
 
     func testAFaceThumbnailKeepsTheTopOfTheFaceAtTheTop() throws {
         let upright = try XCTUnwrap(quadrants(width: 80, height: 64))
-        // The red quadrant is the top half. This window sits inside it, in y-up pixels.
-        let window = Rect2D(x: 6, y: 40, width: 24, height: 16)
+        // The red quadrant is the top half. This window crosses into the lower
+        // half, in y-up pixels, so a flipped thumbnail would put the red at the bottom.
+        let window = Rect2D(x: 6, y: 20, width: 24, height: 28)
         let data = try XCTUnwrap(FaceBlend.alignedThumbnail(
             source: upright,
             crop: window,
@@ -79,7 +80,8 @@ final class OrientationTests: XCTestCase {
             maskContour: contour,
             destinationBox: box,
             residual: 0,
-            acceptable: true
+            acceptable: true,
+            round4Blend: false
         )
     }
 

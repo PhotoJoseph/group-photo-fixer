@@ -74,8 +74,21 @@ enum FaceScoring {
 
     static func score(_ measurements: FaceMeasurements) -> FaceScore {
         let smile = clamp(smileComponent(measurements), 0, 1)
-        let eyes = clamp(eyeComponent(measurements), 0, 1)
+        let eyes = clamp(eyesAllowingSmileSquint(eyeComponent(measurements), smile: smile, measurements: measurements), 0, 1)
         return FaceScore(smile: smile, eyesOpen: eyes, total: min(smile, eyes))
+    }
+
+    /// A blink that actually shuts the eyes stays a low score. A big smile that
+    /// only narrows the eyes (they are still open) loses very little.
+    private static func eyesAllowingSmileSquint(_ eyes: Double, smile: Double, measurements: FaceMeasurements) -> Double {
+        let bothReportedShut = measurements.leftEyeClosed == true && measurements.rightEyeClosed == true
+        // A detector blink on a real squint is ignored once the landmarks show the
+        // eyes are still a little open. Both eyes reported shut, and a very low
+        // landmark score, stay closed.
+        let trulyClosed = eyes < 0.12 || (bothReportedShut && eyes < 0.28)
+        guard !trulyClosed, smile >= 0.55, eyes < 0.35 else { return eyes }
+        let openness = clamp((eyes - 0.10) / (0.32 - 0.10), 0, 1)
+        return max(eyes, 0.78 + 0.14 * openness)
     }
 
     /// Landmark shape does most of the work. The smile detector breaks a tie

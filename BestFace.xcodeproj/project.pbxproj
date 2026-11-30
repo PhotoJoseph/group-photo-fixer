@@ -36,6 +36,7 @@
 		204724E1E649665C39A5E449 /* LayoutGuideTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 80024C31C3940504EA823BA7 /* LayoutGuideTests.swift */; };
 		A1F4CE001122334455667704 /* FaceAlignmentTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1F4CE001122334455667703 /* FaceAlignmentTests.swift */; };
 		C4B21F22A31D5E6F7B8C9D0E /* OrientationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3A10E11F20C4D5E6A7B8C9D /* OrientationTests.swift */; };
+		D4E5F60718293A4B5C6D7E8F /* SessionBatchTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5F60718293A4B5C6D7E8F90 /* SessionBatchTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -79,6 +80,7 @@
 		80024C31C3940504EA823BA7 /* LayoutGuideTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LayoutGuideTests.swift; sourceTree = "<group>"; };
 		A1F4CE001122334455667703 /* FaceAlignmentTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FaceAlignmentTests.swift; sourceTree = "<group>"; };
 		B3A10E11F20C4D5E6A7B8C9D /* OrientationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OrientationTests.swift; sourceTree = "<group>"; };
+		E5F60718293A4B5C6D7E8F90 /* SessionBatchTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionBatchTests.swift; sourceTree = "<group>"; };
 		E5E2F704E8A3F31701361624 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -131,6 +133,7 @@
 				80024C31C3940504EA823BA7 /* LayoutGuideTests.swift */,
 				A1F4CE001122334455667703 /* FaceAlignmentTests.swift */,
 				B3A10E11F20C4D5E6A7B8C9D /* OrientationTests.swift */,
+				E5F60718293A4B5C6D7E8F90 /* SessionBatchTests.swift */,
 			);
 			path = BestFaceCoreTests;
 			sourceTree = "<group>";
@@ -380,6 +383,7 @@
 				204724E1E649665C39A5E449 /* LayoutGuideTests.swift in Sources */,
 				A1F4CE001122334455667704 /* FaceAlignmentTests.swift in Sources */,
 				C4B21F22A31D5E6F7B8C9D0E /* OrientationTests.swift in Sources */,
+				D4E5F60718293A4B5C6D7E8F /* SessionBatchTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -461,7 +465,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 5;
+				CURRENT_PROJECT_VERSION = 6;
 				DEVELOPMENT_TEAM = ADSEU43WVG;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -496,7 +500,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 5;
+				CURRENT_PROJECT_VERSION = 6;
 				DEVELOPMENT_TEAM = ADSEU43WVG;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -530,7 +534,7 @@
 
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 5;
+				CURRENT_PROJECT_VERSION = 6;
 				DEVELOPMENT_TEAM = ADSEU43WVG;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
@@ -550,7 +554,7 @@
 
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 5;
+				CURRENT_PROJECT_VERSION = 6;
 				DEVELOPMENT_TEAM = ADSEU43WVG;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;

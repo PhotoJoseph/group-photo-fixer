@@ -86,7 +86,7 @@ final class FaceScoringTests: XCTestCase {
 
     func testAClosedEyeDoesNotRaiseAnAlreadyShutLandmark() {
         let score = FaceScoring.score(FaceMeasurements(
-            landmarkSmile: 0.8,
+            landmarkSmile: 0.3,
             landmarkEyeOpenness: 0.2,
             leftEyeClosed: nil,
             rightEyeClosed: true
@@ -112,6 +112,39 @@ final class FaceScoringTests: XCTestCase {
         XCTAssertLessThan(blinking.eyesOpen, 0.2)
         XCTAssertGreaterThan(usable.eyesOpen, 0.7)
         XCTAssertLessThan(blinking.total, usable.total)
+    }
+
+    func testASmileSquintIsNotScoredAsShutEyes() {
+        // Sunset Face 2: a bald man with a big smile, eyes narrowed but open.
+        // The raw landmark openness lands near 0.16, which used to show as Eyes 16.
+        let squint = FaceScoring.score(FaceMeasurements(
+            landmarkSmile: 0.92,
+            detectorHasSmile: true,
+            landmarkEyeOpenness: 0.16,
+            leftEyeClosed: false,
+            rightEyeClosed: false
+        ))
+        XCTAssertGreaterThan(squint.eyesOpen, 0.75)
+        XCTAssertGreaterThan(squint.total, 0.75)
+
+        let shut = FaceScoring.score(FaceMeasurements(
+            landmarkSmile: 0.92,
+            detectorHasSmile: true,
+            landmarkEyeOpenness: 0.04,
+            leftEyeClosed: true,
+            rightEyeClosed: true
+        ))
+        XCTAssertLessThan(shut.eyesOpen, 0.15)
+        XCTAssertLessThan(shut.total, squint.total)
+
+        let narrowWithoutASmile = FaceScoring.score(FaceMeasurements(
+            landmarkSmile: 0.2,
+            detectorHasSmile: false,
+            landmarkEyeOpenness: 0.16,
+            leftEyeClosed: false,
+            rightEyeClosed: false
+        ))
+        XCTAssertEqual(narrowWithoutASmile.eyesOpen, 0.16, accuracy: 0.000_1)
     }
 
     func testTotalIsWhicheverSignalIsWeaker() {

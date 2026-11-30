@@ -17,6 +17,8 @@ struct PreparedSwap: Sendable, Equatable {
     var destinationBox: Rect2D
     var residual: Double
     var acceptable: Bool
+    /// Hair along the cheek. Use the round 4 mask and color, which stayed even.
+    var round4Blend: Bool
 }
 
 /// Warps a donor face onto the base face and blends it through a soft contour mask.
@@ -56,13 +58,22 @@ enum FaceBlend {
         ), let solid = rasterMask(contour: localContour, bounds: local, width: warped.width, height: warped.height) else {
             return base
         }
-        let erodeRadius = max(2, Int((faceWidth * 0.045).rounded()))
-        let eroded = erode(solid, width: warped.width, height: warped.height, radius: erodeRadius)
-        let softened = blur(eroded, width: warped.width, height: warped.height, radius: max(2, Int((faceWidth * 0.045).rounded())))
-        // Feather stays inside the jaw. It must not bleed out into the hair.
-        let mask = zip(softened, solid).map { $0 * $1 }
-        let ring = blur(solid, width: warped.width, height: warped.height, radius: max(feather, Int((faceWidth * 0.08).rounded())))
-        matchColor(&warped, solid: solid, ring: ring, base: canvas, bounds: local)
+        let mask: [Float]
+        if swap.round4Blend {
+            // Hair sits on this cheek, so the color has to come from the skin
+            // around the face, not from that dark edge. A low-frequency Lab
+            // match plus the target's own lighting keeps the smile and loses the seam.
+            adoptSurroundingSkin(&warped, solid: solid, base: canvas, faceWidth: faceWidth)
+            mask = blur(solid, width: warped.width, height: warped.height, radius: feather)
+        } else {
+            let erodeRadius = max(2, Int((faceWidth * 0.045).rounded()))
+            let eroded = erode(solid, width: warped.width, height: warped.height, radius: erodeRadius)
+            let softened = blur(eroded, width: warped.width, height: warped.height, radius: max(2, Int((faceWidth * 0.045).rounded())))
+            // Feather stays inside the jaw. It must not bleed out into the hair.
+            mask = zip(softened, solid).map { $0 * $1 }
+            let ring = blur(solid, width: warped.width, height: warped.height, radius: max(feather, Int((faceWidth * 0.08).rounded())))
+            matchColor(&warped, solid: solid, ring: ring, base: canvas, bounds: local)
+        }
         blend(warped, mask: mask, onto: &canvas, bounds: local)
         guard let patch = canvas.makeImage() else { return base }
         return draw(patch: patch, onto: base, yUp: bounds) ?? base
@@ -86,7 +97,8 @@ enum FaceBlend {
             maskContour: [],
             destinationBox: crop,
             residual: 0,
-            acceptable: true
+            acceptable: true,
+            round4Blend: false
         )
         guard let donor = PixelBuffer(image: source),
               let warped = warp(donor: donor, into: crop, swap: swap) else {
@@ -144,7 +156,8 @@ enum FaceBlend {
     ) -> CGImage? {
         let swap = PreparedSwap(
             personID: 0, shotIndex: 0, homography: homography, placement: placement,
-            mesh: mesh, maskContour: [], destinationBox: crop, residual: 0, acceptable: true
+            mesh: mesh, maskContour: [], destinationBox: crop, residual: 0, acceptable: true,
+            round4Blend: false
         )
         guard let donor = PixelBuffer(image: source) else { return nil }
         return warp(donor: donor, into: crop, swap: swap)?.makeImage()
@@ -311,6 +324,239 @@ enum FaceBlend {
             }
         }
         return output
+    }
+
+    /// True when the face outline is much darker than the middle of the cheek.
+    /// That is hair lying on the skin. The mouth is not part of this outline.
+    /// There is no face-skin segmentation in Vision, so the pixels decide.
+    static func baseEdgeHasHair(image: CGImage, contour: [Point2D], box: Rect2D) -> Bool {
+        guard contour.count >= 5, let buffer = PixelBuffer(image: image) else { return false }
+        var cheekSamples: [Double] = []
+        let centerX = Int(box.midX.rounded())
+        let centerY = Int(box.midY.rounded())
+        for dy in stride(from: -8, through: 8, by: 2) {
+            for dx in stride(from: -8, through: 8, by: 2) {
+                cheekSamples.append(rgbToLab(buffer.color(x: centerX + dx, yUp: centerY + dy)).0)
+            }
+        }
+        guard let cheek = median(cheekSamples) else { return false }
+        var edge: [Double] = []
+        for point in contour {
+            let x = Int((point.x * 0.88 + box.midX * 0.12).rounded())
+            let y = Int((point.y * 0.88 + box.midY * 0.12).rounded())
+            edge.append(rgbToLab(buffer.color(x: x, yUp: y)).0)
+        }
+        guard edge.count >= 5 else { return false }
+        let dark = edge.filter { $0 < cheek - 18 }.count
+        let fraction = Double(dark) / Double(max(edge.count, 1))
+        #if DEBUG
+        print(String(format: "BestFace hairEdge %.2f cheek %.1f", fraction, cheek))
+        #endif
+        return fraction >= 0.22
+    }
+
+    private static func median(_ values: [Double]) -> Double? {
+        guard !values.isEmpty else { return nil }
+        let sorted = values.sorted()
+        return sorted[sorted.count / 2]
+    }
+
+    /// Pulls a hair-edged face onto the skin color and light of the photo it is
+    /// pasted into. The boys' blend does not come through here.
+    private static func adoptSurroundingSkin(
+        _ warped: inout PixelBuffer,
+        solid: [Float],
+        base: PixelBuffer,
+        faceWidth: Double
+    ) {
+        let width = warped.width
+        let height = warped.height
+        let ringRadius = max(3, Int((faceWidth * 0.09).rounded()))
+        let outside = blur(solid, width: width, height: height, radius: ringRadius)
+        let inside = erode(solid, width: width, height: height, radius: max(2, Int((faceWidth * 0.05).rounded())))
+        var targetLabs: [(Double, Double, Double)] = []
+        var donorLabs: [(Double, Double, Double)] = []
+        let step = max(1, min(width, height) / 48)
+        for row in stride(from: 0, to: height, by: step) {
+            for column in stride(from: 0, to: width, by: step) {
+                let index = row * width + column
+                if outside[index] > 0.18 && solid[index] < 0.4 {
+                    targetLabs.append(rgbToLab(base.color(column: column, yUpRow: row)))
+                }
+                if inside[index] > 0.5 {
+                    donorLabs.append(rgbToLab(warped.color(column: column, yUpRow: row)))
+                }
+            }
+        }
+        let targetSkin = skinOnly(targetLabs)
+        let donorSkin = skinOnly(donorLabs)
+        if let from = labStats(donorSkin), let to = labStats(targetSkin), donorSkin.count >= 16, targetSkin.count >= 16 {
+            let lowRadius = max(4, Int((faceWidth * 0.11).rounded()))
+            let low = blurColors(warped, radius: lowRadius)
+            for row in 0..<height {
+                for column in 0..<width where solid[row * width + column] > 0.15 {
+                    let detail = warped.color(column: column, yUpRow: row)
+                    let smooth = low.color(column: column, yUpRow: row)
+                    let lab = rgbToLab(smooth)
+                    let moved = labToRgb(
+                        transfer(lab.0, from: from.0, spread: from.1, to: to.0, spread: to.1),
+                        transfer(lab.1, from: from.2, spread: from.3, to: to.2, spread: to.3),
+                        transfer(lab.2, from: from.4, spread: from.5, to: to.4, spread: to.5)
+                    )
+                    warped.set(
+                        column: column,
+                        yUpRow: row,
+                        color: PixelColor(
+                            red: min(1, max(0, moved.red + detail.red - smooth.red)),
+                            green: min(1, max(0, moved.green + detail.green - smooth.green)),
+                            blue: min(1, max(0, moved.blue + detail.blue - smooth.blue))
+                        )
+                    )
+                }
+            }
+        }
+        poissonLighting(&warped, base: base, solid: solid)
+    }
+
+    /// Drops the dark tail. Hair in the ring must not set the skin color.
+    private static func skinOnly(_ samples: [(Double, Double, Double)]) -> [(Double, Double, Double)] {
+        guard samples.count >= 8, let light = median(samples.map(\.0)) else { return samples }
+        let kept = samples.filter { $0.0 >= light - 12 && $0.0 <= light + 25 }
+        return kept.count >= 16 ? kept : samples
+    }
+
+    private static func blurColors(_ buffer: PixelBuffer, radius: Int) -> PixelBuffer {
+        guard radius > 0 else { return buffer }
+        var red = [Double](repeating: 0, count: buffer.width * buffer.height)
+        var green = red
+        var blue = red
+        for row in 0..<buffer.height {
+            for column in 0..<buffer.width {
+                let color = buffer.color(column: column, yUpRow: row)
+                let index = row * buffer.width + column
+                red[index] = color.red
+                green[index] = color.green
+                blue[index] = color.blue
+            }
+        }
+        red = boxBlurChannel(red, width: buffer.width, height: buffer.height, radius: radius)
+        green = boxBlurChannel(green, width: buffer.width, height: buffer.height, radius: radius)
+        blue = boxBlurChannel(blue, width: buffer.width, height: buffer.height, radius: radius)
+        var output = PixelBuffer(width: buffer.width, height: buffer.height)
+        for index in red.indices {
+            output.set(
+                column: index % buffer.width,
+                yUpRow: index / buffer.width,
+                color: PixelColor(red: red[index], green: green[index], blue: blue[index])
+            )
+        }
+        return output
+    }
+
+    private static func boxBlurChannel(_ values: [Double], width: Int, height: Int, radius: Int) -> [Double] {
+        var horizontal = [Double](repeating: 0, count: values.count)
+        let span = Double(radius * 2 + 1)
+        for row in 0..<height {
+            for column in 0..<width {
+                var sum = 0.0
+                for offset in -radius...radius {
+                    sum += values[row * width + min(width - 1, max(0, column + offset))]
+                }
+                horizontal[row * width + column] = sum / span
+            }
+        }
+        var vertical = horizontal
+        for row in 0..<height {
+            for column in 0..<width {
+                var sum = 0.0
+                for offset in -radius...radius {
+                    sum += horizontal[min(height - 1, max(0, row + offset)) * width + column]
+                }
+                vertical[row * width + column] = sum / span
+            }
+        }
+        return vertical
+    }
+
+    /// The donor keeps its detail. Its broad light becomes the light of the
+    /// photo around the face, which is what removes a pasted-on seam.
+    private static func poissonLighting(_ donor: inout PixelBuffer, base: PixelBuffer, solid: [Float]) {
+        let longest = max(donor.width, donor.height)
+        let scale = min(1, 140.0 / Double(max(longest, 1)))
+        let width = max(8, Int((Double(donor.width) * scale).rounded()))
+        let height = max(8, Int((Double(donor.height) * scale).rounded()))
+        func down(_ buffer: PixelBuffer) -> [PixelColor] {
+            var pixels = [PixelColor](repeating: PixelColor(red: 0, green: 0, blue: 0), count: width * height)
+            for row in 0..<height {
+                let sourceRow = min(donor.height - 1, Int(Double(row) / scale))
+                for column in 0..<width {
+                    let sourceColumn = min(donor.width - 1, Int(Double(column) / scale))
+                    pixels[row * width + column] = buffer.color(column: sourceColumn, yUpRow: sourceRow)
+                }
+            }
+            return pixels
+        }
+        func downMask() -> [Float] {
+            var values = [Float](repeating: 0, count: width * height)
+            for row in 0..<height {
+                let sourceRow = min(donor.height - 1, Int(Double(row) / scale))
+                for column in 0..<width {
+                    let sourceColumn = min(donor.width - 1, Int(Double(column) / scale))
+                    values[row * width + column] = solid[sourceRow * donor.width + sourceColumn]
+                }
+            }
+            return values
+        }
+        let lowDonor = down(donor)
+        let lowBase = down(base)
+        let lowMask = downMask()
+        var red = [Double](repeating: 0, count: width * height)
+        var green = red
+        var blue = red
+        var pinned = [Bool](repeating: true, count: width * height)
+        for index in lowDonor.indices {
+            red[index] = lowBase[index].red - lowDonor[index].red
+            green[index] = lowBase[index].green - lowDonor[index].green
+            blue[index] = lowBase[index].blue - lowDonor[index].blue
+            pinned[index] = lowMask[index] < 0.72
+        }
+        for _ in 0..<36 {
+            var nextRed = red
+            var nextGreen = green
+            var nextBlue = blue
+            for row in 1..<(height - 1) {
+                for column in 1..<(width - 1) {
+                    let index = row * width + column
+                    guard !pinned[index] else { continue }
+                    let neighbors = [
+                        index - 1, index + 1, index - width, index + width
+                    ]
+                    nextRed[index] = (red[neighbors[0]] + red[neighbors[1]] + red[neighbors[2]] + red[neighbors[3]]) / 4
+                    nextGreen[index] = (green[neighbors[0]] + green[neighbors[1]] + green[neighbors[2]] + green[neighbors[3]]) / 4
+                    nextBlue[index] = (blue[neighbors[0]] + blue[neighbors[1]] + blue[neighbors[2]] + blue[neighbors[3]]) / 4
+                }
+            }
+            red = nextRed
+            green = nextGreen
+            blue = nextBlue
+        }
+        for row in 0..<donor.height {
+            let lowRow = min(height - 1, Int(Double(row) * scale))
+            for column in 0..<donor.width where solid[row * donor.width + column] > 0.04 {
+                let lowColumn = min(width - 1, Int(Double(column) * scale))
+                let index = lowRow * width + lowColumn
+                let color = donor.color(column: column, yUpRow: row)
+                donor.set(
+                    column: column,
+                    yUpRow: row,
+                    color: PixelColor(
+                        red: min(1, max(0, color.red + red[index])),
+                        green: min(1, max(0, color.green + green[index])),
+                        blue: min(1, max(0, color.blue + blue[index]))
+                    )
+                )
+            }
+        }
     }
 
     /// Shifts the donor face so its light and color match the skin around the base face.

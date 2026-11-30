@@ -3,78 +3,84 @@ import UIKit
 
 struct FacePanelView: View {
     @Bindable var session: SessionModel
-    var showsFullDetail: Bool
+
+    @State private var showScoreInfo = false
 
     var body: some View {
-        Group {
-            if showsFullDetail {
-                detail
-            } else {
-                compactStrip
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .background(Color(.systemBackground))
-    }
+        // The same controls in every layout: shots, Use best faces, the faces,
+        // and the score note behind an info button. A tall column scrolls;
+        // a short bottom bar is packed to leave the photo large.
+        ScrollView(.vertical, showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 8) {
+                    Button {
+                        showScoreInfo = true
+                    } label: {
+                        Image(systemName: "info.circle")
+                            .font(.body)
+                            .frame(width: 44, height: 32)
+                    }
+                    .accessibilityLabel("How scores work")
+                    .popover(isPresented: $showScoreInfo) {
+                        scoreInfo
+                            .padding(16)
+                            .frame(maxWidth: 320)
+                            .presentationCompactAdaptation(.popover)
+                    }
 
-    private var detail: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                Text("The score is the weaker of the smile and the eyes. A shut eye keeps a face from winning.")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 4)
 
-                if let note = session.note {
-                    Text(note)
-                        .font(.subheadline)
-                        .fixedSize(horizontal: false, vertical: true)
+                    Button("Use best faces") {
+                        session.useBestFaces()
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .disabled(session.isUpdating)
                 }
 
                 if session.shots.count > 1 {
                     filmstrip
                 }
 
-                Button("Use best faces") {
-                    session.useBestFaces()
-                }
-                .buttonStyle(.bordered)
-                .disabled(session.isUpdating)
-
-                ForEach(session.people) { person in
-                    PersonCard(session: session, person: person)
-                        .overlay {
-                            if session.selectedPersonID == person.id {
-                                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                    .strokeBorder(Color.accentColor, lineWidth: 2)
-                            }
-                        }
-                }
+                facesRow
             }
-            .padding(16)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
         }
         .scrollBounceBehavior(.basedOnSize)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .background(Color(.systemBackground))
     }
 
-    private var compactStrip: some View {
-        VStack(alignment: .leading, spacing: 4) {
+    private var scoreInfo: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("The score is the weaker of the smile and the eyes. A shut eye keeps a face from winning. A smile that only narrows the eyes does not.")
+                .font(.subheadline)
+                .fixedSize(horizontal: false, vertical: true)
+            if let note = session.note {
+                Text(note)
+                    .font(.subheadline)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    private var facesRow: some View {
+        VStack(alignment: .leading, spacing: 2) {
             Text("Faces")
-                .font(.subheadline.weight(.semibold))
-                .padding(.horizontal, 16)
-                .padding(.top, 8)
+                .font(.caption.weight(.semibold))
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 12) {
                     ForEach(Array(session.people.enumerated()), id: \.element.id) { index, person in
                         Button {
-                            session.selectedPersonID = person.id
+                            session.selectPerson(person.id)
                         } label: {
                             chip(person: person, number: index + 1)
                         }
                         .buttonStyle(.plain)
                     }
                 }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 8)
+                .padding(.vertical, 2)
             }
         }
     }
@@ -96,15 +102,14 @@ struct FacePanelView: View {
     }
 
     private var filmstrip: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 2) {
             Text("Shots")
-                .font(.headline)
+                .font(.caption.weight(.semibold))
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 10) {
+                HStack(spacing: 8) {
                     ForEach(session.shots) { shot in
-                        VStack(spacing: 4) {
-                            faceThumbnail(shot.thumbnailJPEG, selected: shot.index == session.baseShotIndex)
-                                .frame(width: 72, height: 72)
+                        VStack(spacing: 2) {
+                            faceThumbnail(shot.thumbnailJPEG, side: 48, selected: shot.index == session.baseShotIndex)
                             Text(shot.index == session.baseShotIndex ? "Base" : "Shot \(shot.index + 1)")
                                 .font(.caption2)
                                 .foregroundStyle(.secondary)
@@ -121,11 +126,13 @@ struct FacePanelView: View {
 struct PersonCard: View {
     @Bindable var session: SessionModel
     var person: ReviewPerson
+    /// The picker sheet packs tighter. The face icons stay the same size.
+    var tight = false
 
     var body: some View {
         let number = session.displayNumber(for: person.id)
         let chosen = person.versions.first { $0.shotIndex == session.choices[person.id] }
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: tight ? 6 : 12) {
             HStack(alignment: .firstTextBaseline) {
                 Text("Face \(number)")
                     .font(.headline)
@@ -151,7 +158,7 @@ struct PersonCard: View {
                 }
             }
         }
-        .padding(14)
+        .padding(tight ? 8 : 14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }

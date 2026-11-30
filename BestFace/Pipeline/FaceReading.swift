@@ -90,6 +90,37 @@ enum FaceReading {
             .map { $0 }
     }
 
+    /// True when a hand sits on that face. A peace sign in front of the face counts.
+    /// The points have to land in the inner part of the box, so a hand beside the
+    /// shoulder does not.
+    static func handsCovering(image: CGImage, faces: [ReadFace]) -> [Bool] {
+        guard !faces.isEmpty else { return [] }
+        let request = VNDetectHumanHandPoseRequest()
+        request.maximumHandCount = 6
+        let handler = VNImageRequestHandler(cgImage: image, orientation: .up, options: [:])
+        guard (try? handler.perform([request])) != nil else {
+            return Array(repeating: false, count: faces.count)
+        }
+        var points: [Point2D] = []
+        for observation in request.results ?? [] {
+            guard let recognized = try? observation.recognizedPoints(.all) else { continue }
+            for (_, point) in recognized where point.confidence > 0.25 {
+                points.append(Point2D(x: Double(point.location.x), y: Double(point.location.y)))
+            }
+        }
+        return faces.map { face in
+            let inset = 0.08
+            let box = Rect2D(
+                x: face.visionBox.x + face.visionBox.width * inset,
+                y: face.visionBox.y + face.visionBox.height * inset,
+                width: face.visionBox.width * (1 - inset * 2),
+                height: face.visionBox.height * (1 - inset * 2)
+            )
+            let hits = points.reduce(0) { count, point in count + (box.contains(point) ? 1 : 0) }
+            return hits >= 2
+        }
+    }
+
     private static func landmarkObservations(in image: CGImage) -> [VNFaceObservation] {
         var revisions = [VNDetectFaceLandmarksRequest.currentRevision]
         for older in [VNDetectFaceLandmarksRequestRevision3, VNDetectFaceLandmarksRequestRevision2] where !revisions.contains(older) {

@@ -1,8 +1,10 @@
 import Foundation
+import ImageIO
 import Photos
 import PhotosUI
 import SwiftUI
 import UIKit
+import UniformTypeIdentifiers
 
 enum AppStep: Equatable {
     case pick
@@ -73,8 +75,9 @@ final class SessionModel {
     var note: String?
     var isUpdating = false
     var isSaving = false
-    /// Bumps when the blended picture changes, so the preview can crossfade.
-    var renderGeneration = 0
+    /// True while a face is chosen and the frames, picker, and toolbar are hidden
+    /// so the photo can be looked at on its own.
+    var photoChromeHidden = false
 
     /// True after Save has written the current blended picture.
     private(set) var resultWasSaved = false
@@ -84,8 +87,12 @@ final class SessionModel {
     private var buildTask: Task<Void, Never>?
     private var renderTask: Task<Void, Never>?
     private var renderToken = 0
+    private var precacheTask: Task<Void, Never>?
+    private var precacheToken = 0
     private var resultJPEG: Data?
     private var suppressPickerReload = false
+    /// Set while a face change is applied, so a sheet refresh does not clear the selection.
+    private var keepFaceSelection = false
     /// Finished previews, keyed by the chosen shot of each face, so going back to a face is instant.
     private var renderCache: [String: Data] = [:]
 
@@ -112,11 +119,19 @@ final class SessionModel {
     }
 
     func pickerSelectionChanged() {
-        if suppressPickerReload {
-            suppressPickerReload = false
-            return
-        }
+        guard acceptPickerChange(isEmpty: pickerSelection.isEmpty) else { return }
         loadSelection()
+    }
+
+    /// A programmatic clear is the only change that should be ignored.
+    /// Any non-empty selection loads, even when the clear never notified us.
+    private func acceptPickerChange(isEmpty: Bool) -> Bool {
+        if suppressPickerReload && isEmpty {
+            suppressPickerReload = false
+            return false
+        }
+        suppressPickerReload = false
+        return true
     }
 
     func removeDraft(_ id: String) {
@@ -137,8 +152,7 @@ final class SessionModel {
             notice = .message("Choose ten photos or fewer.")
             return
         }
-        buildTask?.cancel()
-        workToken += 1
+        cancelBackgroundWork()
         let token = workToken
         isWorking = true
         status = "Reading the photos…"
@@ -151,6 +165,9 @@ final class SessionModel {
                 case .finished(let output):
                     apply(output)
                     step = .review
+                    #if DEBUG
+                    exportDebugCrops()
+                    #endif
                 case .failed(let message):
                     notice = .message(message)
                 }
@@ -163,7 +180,7 @@ final class SessionModel {
 
     func choose(personID: Int, shotIndex: Int) {
         guard choices[personID] != shotIndex else {
-            selectedPersonID = personID
+            selectPerson(personID)
             return
         }
         guard let version = people.first(where: { $0.id == personID })?.versions.first(where: { $0.shotIndex == shotIndex }),
@@ -171,8 +188,44 @@ final class SessionModel {
             return
         }
         choices[personID] = shotIndex
-        selectedPersonID = personID
+        selectPerson(personID)
         rerender()
+    }
+
+    /// Opens this face's picker and zooms to it. Switching faces does not zoom out first.
+    func selectPerson(_ personID: Int) {
+        keepFaceSelection = true
+        selectedPersonID = personID
+        photoChromeHidden = false
+        Task { @MainActor in
+            keepFaceSelection = false
+        }
+    }
+
+    /// Steps to the previous or next face and stays zoomed in.
+    func stepSelection(by delta: Int) {
+        let ids = people.map(\.id)
+        guard !ids.isEmpty else { return }
+        let start = selectedPersonID.flatMap { id in ids.firstIndex(of: id) } ?? (delta >= 0 ? -1 : 0)
+        let next = ((start + delta) % ids.count + ids.count) % ids.count
+        selectPerson(ids[next])
+    }
+
+    /// A short tap on the photo that is not on a face.
+    /// The first one leaves the face and shows the selector. The next one hides
+    /// every control, and the one after that brings them back.
+    func tapAwayFromFaces() {
+        if selectedPersonID != nil {
+            selectedPersonID = nil
+            return
+        }
+        photoChromeHidden.toggle()
+    }
+
+    /// True when a sheet is closing because the person swiped it away, not because
+    /// another face was just chosen.
+    func sheetDismissShouldClearSelection() -> Bool {
+        !keepFaceSelection
     }
 
     func useBestFaces() {
@@ -181,7 +234,9 @@ final class SessionModel {
     }
 
     func backToPicker() {
-        renderTask?.cancel()
+        cancelBackgroundWork()
+        isWorking = false
+        status = ""
         step = .pick
         clearReview()
     }
@@ -223,10 +278,7 @@ final class SessionModel {
     }
 
     func startOver() {
-        buildTask?.cancel()
-        renderTask?.cancel()
-        workToken += 1
-        renderToken += 1
+        cancelBackgroundWork()
         if !pickerSelection.isEmpty {
             suppressPickerReload = true
             pickerSelection = []
@@ -280,13 +332,13 @@ final class SessionModel {
     }
 
     private func loadSelection() {
-        buildTask?.cancel()
-        workToken += 1
+        cancelBackgroundWork()
         let token = workToken
         let items = pickerSelection
         guard !items.isEmpty else {
             drafts = []
             isWorking = false
+            status = ""
             return
         }
         isWorking = true
@@ -295,7 +347,13 @@ final class SessionModel {
             var loaded: [PhotoDraft] = []
             var failed = 0
             for (index, item) in items.enumerated() {
-                if Task.isCancelled || token != workToken { return }
+                if Task.isCancelled || token != workToken {
+                    if token == workToken {
+                        isWorking = false
+                        status = ""
+                    }
+                    return
+                }
                 status = "Opening photo \(index + 1) of \(items.count)…"
                 guard let data = try? await item.loadTransferable(type: Data.self) else {
                     failed += 1
@@ -318,6 +376,7 @@ final class SessionModel {
             guard token == workToken else { return }
             drafts = loaded
             isWorking = false
+            status = ""
             if failed > 0 && loaded.isEmpty {
                 notice = .message("Those photos couldn't be opened. Try different ones.")
             } else if failed > 0 {
@@ -341,9 +400,9 @@ final class SessionModel {
         note = output.note
         showingOriginal = false
         selectedPersonID = nil
+        photoChromeHidden = false
         isUpdating = false
         resultWasSaved = false
-        renderGeneration += 1
         renderCache.removeAll()
         renderCache[choiceKey()] = output.resultJPEG
         precacheCandidates()
@@ -360,10 +419,22 @@ final class SessionModel {
         baseImage = nil
         note = nil
         selectedPersonID = nil
+        photoChromeHidden = false
         showingOriginal = false
         isUpdating = false
         resultWasSaved = false
         renderCache.removeAll()
+    }
+
+    /// Stops photo loading, blending, and the background face cache.
+    /// A later cache result from the old batch is dropped.
+    private func cancelBackgroundWork() {
+        buildTask?.cancel()
+        renderTask?.cancel()
+        precacheTask?.cancel()
+        workToken += 1
+        renderToken += 1
+        precacheToken += 1
     }
 
     private func choiceKey() -> String {
@@ -381,7 +452,6 @@ final class SessionModel {
             resultJPEG = cached
             resultImage = UIImage(data: cached)
             resultWasSaved = false
-            renderGeneration += 1
             return
         }
         renderTask = Task {
@@ -394,7 +464,6 @@ final class SessionModel {
                 resultImage = UIImage(data: rendered.jpeg)
                 renderCache[key] = rendered.jpeg
                 resultWasSaved = false
-                renderGeneration += 1
                 if rendered.skippedSwaps > 0 {
                     note = "A face that didn't land in the right place was left unchanged."
                 }
@@ -406,6 +475,9 @@ final class SessionModel {
 
     /// Builds every face's other shots in the background, so the first tap is already done.
     private func precacheCandidates() {
+        precacheTask?.cancel()
+        precacheToken += 1
+        let token = precacheToken
         guard let plan else { return }
         var jobs: [(String, [Int: Int])] = []
         for person in people {
@@ -419,18 +491,25 @@ final class SessionModel {
             }
         }
         guard !jobs.isEmpty else { return }
-        Task.detached(priority: .utility) {
+        precacheTask = Task {
             var made: [String: Data] = [:]
             for (key, choices) in jobs {
-                if let rendered = FaceCompositor.render(plan: plan, choices: choices) {
+                if Task.isCancelled || token != precacheToken { return }
+                let rendered = await Task.detached(priority: .utility) {
+                    FaceCompositor.render(plan: plan, choices: choices)
+                }.value
+                if let rendered {
                     made[key] = rendered.jpeg
                 }
             }
-            await MainActor.run {
-                for (key, data) in made where self.renderCache[key] == nil {
-                    self.renderCache[key] = data
-                }
-            }
+            storePrecache(made, token: token)
+        }
+    }
+
+    private func storePrecache(_ made: [String: Data], token: Int) {
+        guard token == precacheToken else { return }
+        for (key, data) in made where renderCache[key] == nil {
+            renderCache[key] = data
         }
     }
 
@@ -444,5 +523,111 @@ final class SessionModel {
                 continuation.resume(returning: status)
             }
         }
+    }
+
+    #if DEBUG
+    /// Documents/export-crops holds a batch name. Documents/samples holds the photos.
+    /// Writes face crops into Documents/r6 so a simulator run can be copied out.
+    private func exportDebugCrops() {
+        let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        let marker = docs.appendingPathComponent("export-crops")
+        guard let nameData = try? String(contentsOf: marker, encoding: .utf8) else { return }
+        let name = nameData.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty, let plan, let resultJPEG else { return }
+        let folder = docs.appendingPathComponent("r6", isDirectory: true)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        if let auto = ImageCoding.image(fromJPEG: resultJPEG) {
+            writePNG(auto, to: folder.appendingPathComponent("\(name)-auto.png"))
+        }
+        guard let baseImage = plan.shotJPEGs.indices.contains(baseShotIndex)
+            ? ImageCoding.image(fromJPEG: plan.shotJPEGs[baseShotIndex]) : nil else { return }
+        for (index, person) in people.enumerated() {
+            let number = index + 1
+            if let before = cropFace(baseImage, hotspot: person.hotspot) {
+                writePNG(before, to: folder.appendingPathComponent("\(name)-face\(number)-base-before.png"))
+            }
+            for version in person.versions where version.canUse && version.shotIndex != baseShotIndex {
+                var next = automaticChoices
+                next[person.id] = version.shotIndex
+                guard let rendered = FaceCompositor.render(plan: plan, choices: next),
+                      let image = ImageCoding.image(fromJPEG: rendered.jpeg),
+                      let after = cropFace(image, hotspot: person.hotspot) else { continue }
+                writePNG(after, to: folder.appendingPathComponent("\(name)-face\(number)-shot\(version.shotIndex)-after.png"))
+            }
+        }
+        let summary = people.enumerated().map { index, person in
+            let bits = person.versions.map { version in
+                "s\(version.shotIndex) eyes \(Int((version.score.eyesOpen * 100).rounded())) \(version.canUse ? "ok" : "POOR")"
+            }.joined(separator: ", ")
+            return "face \(index + 1) \(bits)"
+        }.joined(separator: "\n")
+        try? "base \(baseShotIndex)\nchoices \(choices)\n\(summary)\n".write(
+            to: folder.appendingPathComponent("\(name)-summary.txt"),
+            atomically: true,
+            encoding: .utf8
+        )
+        try? Data("done".utf8).write(to: folder.appendingPathComponent("\(name)-done.txt"))
+    }
+
+    private func cropFace(_ image: CGImage, hotspot: Rect2D) -> CGImage? {
+        let pad = 0.55
+        let rect = CGRect(
+            x: (hotspot.x - hotspot.width * pad) * Double(image.width),
+            y: (hotspot.y - hotspot.height * pad) * Double(image.height),
+            width: hotspot.width * (1 + pad * 2) * Double(image.width),
+            height: hotspot.height * (1 + pad * 2) * Double(image.height)
+        ).integral
+        let bounds = CGRect(x: 0, y: 0, width: image.width, height: image.height)
+        let inside = rect.intersection(bounds)
+        guard inside.width > 2, inside.height > 2 else { return nil }
+        return image.cropping(to: inside)
+    }
+
+    private func writePNG(_ image: CGImage, to url: URL) {
+        guard let destination = CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil) else {
+            return
+        }
+        CGImageDestinationAddImage(destination, image, nil)
+        _ = CGImageDestinationFinalize(destination)
+    }
+    #endif
+
+    /// The picker was cleared in code. The next empty change is that clear.
+    func testingArmProgrammaticClear() {
+        suppressPickerReload = true
+    }
+
+    /// Same decision the photo picker uses. A non-empty selection always loads.
+    func testingAcceptPickerChange(isEmpty: Bool) -> Bool {
+        acceptPickerChange(isEmpty: isEmpty)
+    }
+
+    /// Replaces the picked photos the way a finished load does, and cancels
+    /// anything still running from the previous batch.
+    func testingLoadBatch(_ items: [(id: String, data: Data)]) {
+        cancelBackgroundWork()
+        let token = workToken
+        isWorking = true
+        var loaded: [PhotoDraft] = []
+        for item in items {
+            guard let thumb = ImageCoding.image(data: item.data, maxPixel: 64),
+                  let thumbJPEG = ImageCoding.thumbnailJPEG(thumb, maxPixel: 64, quality: 0.5) else {
+                continue
+            }
+            loaded.append(PhotoDraft(id: item.id, thumbnailJPEG: thumbJPEG, imageData: item.data))
+        }
+        guard token == workToken else { return }
+        drafts = loaded
+        isWorking = false
+        status = ""
+        step = .pick
+    }
+
+    var testingPrecacheToken: Int { precacheToken }
+    var testingCachedPreviewCount: Int { renderCache.count }
+
+    /// Delivers a background cache write. A token from before Start over is ignored.
+    func testingDeliverPrecache(_ made: [String: Data], token: Int) {
+        storePrecache(made, token: token)
     }
 }
