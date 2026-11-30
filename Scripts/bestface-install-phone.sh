@@ -1,5 +1,6 @@
 #!/bin/sh
-# Build the current Best Face branch and install it on Joseph's iPhone Duo.
+# Build the current Best Face branch in Release and install it on Joseph's iPhone Duo.
+# Release, not Debug: a Debug build makes a face swap take seconds instead of a fraction of one.
 # devicectl uses the cable when it is plugged in, or the network when that
 # pairing is the connection it has. No passwords or keys are stored here.
 set -eu
