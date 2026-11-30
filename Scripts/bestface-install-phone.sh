@@ -7,7 +7,7 @@ set -eu
 ROOT="${BESTFACE_ROOT:-$HOME/Developer/group-photo-fixer}"
 UDID="${BESTFACE_UDID:-00008160-000D44E61ED0000A}"
 DERIVED="$ROOT/build/device-derived"
-APP="$DERIVED/Build/Products/Debug-iphoneos/BestFace.app"
+APP="$DERIVED/Build/Products/Release-iphoneos/BestFace.app"
 
 cd "$ROOT"
 
@@ -27,7 +27,7 @@ fi
 set -- \
   -project BestFace.xcodeproj \
   -scheme BestFace \
-  -configuration Debug \
+  -configuration Release \
   -destination generic/platform=iOS \
   -derivedDataPath "$DERIVED" \
   -allowProvisioningUpdates \
