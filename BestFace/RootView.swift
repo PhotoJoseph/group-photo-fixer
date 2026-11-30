@@ -45,6 +45,19 @@ struct RootView: View {
         } message: { notice in
             Text(notice.message)
         }
+        .confirmationDialog(
+            "Start over?",
+            isPresented: Binding(
+                get: { session.confirmStartOver },
+                set: { session.confirmStartOver = $0 }
+            ),
+            titleVisibility: .visible
+        ) {
+            Button("Start over", role: .destructive) { session.startOver() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("The picture you made hasn't been saved. Starting over clears it and the photos you picked. Your original photos are not changed.")
+        }
     }
 }
 

@@ -4,52 +4,55 @@ import UIKit
 
 struct PickPhotosView: View {
     @Bindable var session: SessionModel
+    @State private var showExplanation = false
 
     private let columns = [GridItem(.adaptive(minimum: 112, maximum: 180), spacing: 12)]
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
-                    Text("One picture where everyone looks their best.")
-                        .font(.title2.weight(.semibold))
-                        .fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: 16) {
+                Text("One picture where everyone looks their best.")
+                    .font(.title2.weight(.semibold))
+                    .fixedSize(horizontal: false, vertical: true)
 
-                    Text("Choose 2 to 10 photos of the same group. A burst works well. Best Face keeps the strongest picture, then swaps in any face that has a better smile and open eyes in another shot. This stays on your device. Your original photos are not changed.")
-                        .font(.body)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: 680, alignment: .leading)
+                Button("Learn more") { showExplanation = true }
+                    .font(.subheadline)
+                    .buttonStyle(.plain)
+                    .foregroundStyle(Color.accentColor)
+                    .underline()
 
-                    PhotosPicker(
-                        selection: $session.pickerSelection,
-                        maxSelectionCount: 10,
-                        matching: .images
-                    ) {
-                        Label("Choose Photos", systemImage: "photo.stack")
-                            .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.large)
-                    .onChange(of: session.pickerSelection) { _, _ in
-                        session.pickerSelectionChanged()
-                    }
+                PhotosPicker(
+                    selection: $session.pickerSelection,
+                    maxSelectionCount: 10,
+                    matching: .images
+                ) {
+                    Label("Choose Photos", systemImage: "photo.stack")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+                .onChange(of: session.pickerSelection) { _, _ in
+                    session.pickerSelectionChanged()
+                }
 
+                ScrollView {
                     if !session.drafts.isEmpty {
-                        Text("\(session.drafts.count) of 10 selected")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(.secondary)
-
-                        if session.drafts.count < 2 {
-                            Text("Add at least one more photo of the same moment.")
-                                .font(.subheadline)
+                        VStack(alignment: .leading, spacing: 12) {
+                            Text("\(session.drafts.count) of 10 selected")
+                                .font(.subheadline.weight(.semibold))
                                 .foregroundStyle(.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
 
-                        LazyVGrid(columns: columns, spacing: 12) {
-                            ForEach(Array(session.drafts.enumerated()), id: \.element.id) { index, draft in
-                                thumbnail(draft, number: index + 1)
+                            if session.drafts.count < 2 {
+                                Text("Add at least one more photo of the same moment.")
+                                    .font(.subheadline)
+                                    .foregroundStyle(.secondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+
+                            LazyVGrid(columns: columns, spacing: 12) {
+                                ForEach(Array(session.drafts.enumerated()), id: \.element.id) { index, draft in
+                                    thumbnail(draft, number: index + 1)
+                                }
                             }
                         }
                     } else {
@@ -68,22 +71,48 @@ struct PickPhotosView: View {
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 28)
                     }
-
-                    Button {
-                        session.makePhoto()
-                    } label: {
-                        Label("Make the Photo", systemImage: "face.smiling")
-                            .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.large)
-                    .disabled(session.drafts.count < 2 || session.isWorking)
                 }
-                .padding(24)
-                .frame(maxWidth: 1100)
+
+                Button {
+                    session.makePhoto()
+                } label: {
+                    Label("Make the Photo", systemImage: "face.smiling")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+                .disabled(session.drafts.count < 2 || session.isWorking)
+
+                Button("Start over", role: .destructive) {
+                    session.requestStartOver()
+                }
                 .frame(maxWidth: .infinity)
+                .disabled(!session.canStartOver)
             }
+            .padding(24)
+            .frame(maxWidth: 1100, maxHeight: .infinity, alignment: .top)
+            .frame(maxWidth: .infinity)
             .navigationTitle("Best Face")
+            .sheet(isPresented: $showExplanation) {
+                NavigationStack {
+                    ScrollView {
+                        Text("Choose 2 to 10 photos of the same group. A burst works well. Best Face keeps the strongest picture, then swaps in any face that has a better smile and open eyes in another shot. This stays on your device. Your original photos are not changed.")
+                            .font(.body)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: 680, alignment: .leading)
+                            .padding(24)
+                    }
+                    .navigationTitle("How Best Face works")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("Done") { showExplanation = false }
+                        }
+                    }
+                }
+                .presentationDetents([.medium, .large])
+            }
         }
     }
 

@@ -52,6 +52,11 @@ struct ReviewView: View {
                     }
                     .disabled(session.resultImage == nil || session.isSaving || session.isUpdating)
                 }
+                ToolbarItem(placement: .bottomBar) {
+                    Button("Start over", role: .destructive) {
+                        session.requestStartOver()
+                    }
+                }
             }
             .confirmationDialog("Leave this photo?", isPresented: $confirmBack, titleVisibility: .visible) {
                 Button("Leave", role: .destructive) { session.backToPicker() }

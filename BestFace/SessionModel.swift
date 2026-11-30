@@ -74,12 +74,25 @@ final class SessionModel {
     var isUpdating = false
     var isSaving = false
 
+    /// True after Save has written the current blended picture.
+    private(set) var resultWasSaved = false
+    var confirmStartOver = false
+
     private var workToken = 0
     private var buildTask: Task<Void, Never>?
     private var renderTask: Task<Void, Never>?
     private var renderToken = 0
     private var resultJPEG: Data?
     private var suppressPickerReload = false
+
+    /// A blended picture that has not been saved yet.
+    var hasUnsavedWork: Bool {
+        resultJPEG != nil && !resultWasSaved
+    }
+
+    var canStartOver: Bool {
+        !drafts.isEmpty || resultJPEG != nil || step == .review
+    }
 
     var displayImage: UIImage? {
         showingOriginal ? baseImage : resultImage
@@ -169,6 +182,34 @@ final class SessionModel {
         clearReview()
     }
 
+    /// Clears the selection and any blended picture, and returns to an empty Pick screen.
+    /// Asks first only when the blended picture has not been saved.
+    func requestStartOver() {
+        guard canStartOver else { return }
+        if hasUnsavedWork {
+            confirmStartOver = true
+        } else {
+            startOver()
+        }
+    }
+
+    func startOver() {
+        buildTask?.cancel()
+        renderTask?.cancel()
+        workToken += 1
+        renderToken += 1
+        if !pickerSelection.isEmpty {
+            suppressPickerReload = true
+            pickerSelection = []
+        }
+        drafts = []
+        isWorking = false
+        status = ""
+        step = .pick
+        clearReview()
+        confirmStartOver = false
+    }
+
     func save() async {
         guard let resultJPEG, !isSaving else { return }
         isSaving = true
@@ -184,6 +225,7 @@ final class SessionModel {
                 request.addResource(with: .photo, data: resultJPEG, options: nil)
             }
             notice = .saved
+            resultWasSaved = true
         } catch {
             notice = .message("The photo couldn't be saved. \(error.localizedDescription)")
         }
@@ -257,6 +299,7 @@ final class SessionModel {
         showingOriginal = false
         selectedPersonID = nil
         isUpdating = false
+        resultWasSaved = false
     }
 
     private func clearReview() {
@@ -272,6 +315,7 @@ final class SessionModel {
         selectedPersonID = nil
         showingOriginal = false
         isUpdating = false
+        resultWasSaved = false
     }
 
     private func rerender() {
@@ -289,6 +333,7 @@ final class SessionModel {
             if let rendered {
                 resultJPEG = rendered.jpeg
                 resultImage = UIImage(data: rendered.jpeg)
+                resultWasSaved = false
                 if rendered.skippedSwaps > 0 {
                     note = "A face that didn't land in the right place was left unchanged."
                 }
