@@ -403,6 +403,48 @@ enum FaceAlignmentMath {
         return true
     }
 
+    /// A pasted face whose eyes are this far from the base eye spacing is the wrong size.
+    static let maximumEyeScaleError = 0.08
+
+    /// How far the warped eye spacing misses the base spacing, as a fraction. Nil without both eyes.
+    static func eyeScaleError(
+        homography: Homography2D,
+        donorLeft: Point2D?,
+        donorRight: Point2D?,
+        baseLeft: Point2D?,
+        baseRight: Point2D?
+    ) -> Double? {
+        guard let donorLeft, let donorRight, let baseLeft, let baseRight else { return nil }
+        let baseGap = baseLeft.distance(to: baseRight)
+        let warpedGap = homography.apply(donorLeft).distance(to: homography.apply(donorRight))
+        guard baseGap > 1, warpedGap > 1 else { return nil }
+        return abs(warpedGap / baseGap - 1)
+    }
+
+    /// One scale, one rotation, and a slide that puts the donor eyes on the base eyes.
+    static func lockingEyes(
+        donorLeft: Point2D?,
+        donorRight: Point2D?,
+        baseLeft: Point2D?,
+        baseRight: Point2D?
+    ) -> Homography2D? {
+        guard let donorLeft, let donorRight, let baseLeft, let baseRight else { return nil }
+        let donorGap = donorLeft.distance(to: donorRight)
+        let baseGap = baseLeft.distance(to: baseRight)
+        guard donorGap > 1, baseGap > 1 else { return nil }
+        let scale = baseGap / donorGap
+        let rotation = atan2(baseRight.y - baseLeft.y, baseRight.x - baseLeft.x)
+            - atan2(donorRight.y - donorLeft.y, donorRight.x - donorLeft.x)
+        let spin = Similarity2D(scale: scale, rotation: rotation, translationX: 0, translationY: 0)
+        let mapped = spin.apply(donorLeft)
+        return Similarity2D(
+            scale: scale,
+            rotation: rotation,
+            translationX: baseLeft.x - mapped.x,
+            translationY: baseLeft.y - mapped.y
+        ).asHomography
+    }
+
     /// A swap whose landmarks still miss by more than this should be flagged, not pasted.
     static func isReliable(residual: Double, faceWidth: Double) -> Bool {
         guard residual.isFinite, faceWidth > 1 else { return false }

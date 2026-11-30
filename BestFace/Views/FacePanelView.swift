@@ -3,8 +3,7 @@ import UIKit
 
 struct FacePanelView: View {
     @Bindable var session: SessionModel
-
-    @State private var showScoreInfo = false
+    var noteInPanel = false
 
     var body: some View {
         // The same controls in every layout: shots, Use best faces, the faces,
@@ -12,21 +11,26 @@ struct FacePanelView: View {
         // a short bottom bar is packed to leave the photo large.
         ScrollView(.vertical, showsIndicators: false) {
             VStack(alignment: .leading, spacing: 6) {
+                if noteInPanel && session.showsScoreInfo {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("The score is the weaker of the smile and the eyes. A shut eye keeps a face from winning. A smile that only narrows the eyes does not.")
+                        if let note = session.note {
+                            Text(note)
+                        }
+                    }
+                    .font(.subheadline)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.bottom, 2)
+                }
                 HStack(spacing: 8) {
                     Button {
-                        showScoreInfo = true
+                        session.showsScoreInfo.toggle()
                     } label: {
                         Image(systemName: "info.circle")
                             .font(.body)
                             .frame(width: 44, height: 32)
                     }
                     .accessibilityLabel("How scores work")
-                    .popover(isPresented: $showScoreInfo) {
-                        scoreInfo
-                            .padding(16)
-                            .frame(maxWidth: 320)
-                            .presentationCompactAdaptation(.popover)
-                    }
 
                     Spacer(minLength: 4)
 
@@ -50,19 +54,6 @@ struct FacePanelView: View {
         .scrollBounceBehavior(.basedOnSize)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(Color(.systemBackground))
-    }
-
-    private var scoreInfo: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("The score is the weaker of the smile and the eyes. A shut eye keeps a face from winning. A smile that only narrows the eyes does not.")
-                .font(.subheadline)
-                .fixedSize(horizontal: false, vertical: true)
-            if let note = session.note {
-                Text(note)
-                    .font(.subheadline)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
     }
 
     private var facesRow: some View {
@@ -108,14 +99,21 @@ struct FacePanelView: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     ForEach(session.shots) { shot in
-                        VStack(spacing: 2) {
-                            faceThumbnail(shot.thumbnailJPEG, side: 48, selected: shot.index == session.baseShotIndex)
-                            Text(shot.index == session.baseShotIndex ? "Base" : "Shot \(shot.index + 1)")
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
+                        let isBase = shot.index == session.baseShotIndex
+                        Button {
+                            session.useShotAsBase(shot.index)
+                        } label: {
+                            VStack(spacing: 2) {
+                                faceThumbnail(shot.thumbnailJPEG, side: 48, selected: isBase)
+                                Text(isBase ? "Base" : "Shot \(shot.index + 1)")
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                            }
                         }
-                        .accessibilityElement(children: .combine)
-                        .accessibilityLabel(shot.index == session.baseShotIndex ? "Base photo" : "Shot \(shot.index + 1)")
+                        .buttonStyle(.plain)
+                        .disabled(session.isUpdating)
+                        .accessibilityLabel(isBase ? "Base photo, selected" : "Shot \(shot.index + 1), use as the base")
+                        .accessibilityAddTraits(isBase ? .isSelected : [])
                     }
                 }
             }

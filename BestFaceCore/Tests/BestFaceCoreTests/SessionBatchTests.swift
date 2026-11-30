@@ -128,6 +128,34 @@ final class SessionBatchTests: XCTestCase {
         guard CGImageDestinationFinalize(destination) else { throw CocoaError(.fileWriteUnknown) }
     }
 
+    func testPreviousArrowWrapsFromTheFirstFaceToTheLast() {
+        let session = SessionModel()
+        session.people = (0..<4).map { index in
+            ReviewPerson(
+                id: index,
+                hotspot: Rect2D(x: 0.1 + Double(index) * 0.2, y: 0.3, width: 0.15, height: 0.2),
+                versions: []
+            )
+        }
+        session.selectedPersonID = session.people[0].id
+        session.stepSelection(by: -1)
+        XCTAssertEqual(session.selectedPersonID, session.people[3].id)
+        XCTAssertEqual(session.displayNumber(for: session.people[3].id), 4)
+    }
+
+    func testTappingShotTwoSelectsItAsTheBase() {
+        let session = SessionModel()
+        session.shots = [
+            ReviewShot(index: 0, thumbnailJPEG: Data([1])),
+            ReviewShot(index: 1, thumbnailJPEG: Data([2]))
+        ]
+        session.baseShotIndex = 0
+        session.useShotAsBase(1)
+        XCTAssertEqual(session.baseShotIndex, 1)
+        session.useShotAsBase(1)
+        XCTAssertEqual(session.baseShotIndex, 1)
+    }
+
     func testStartOverBackAndANewPickDropALatePrecache() throws {
         let session = SessionModel()
         session.testingLoadBatch([

@@ -73,6 +73,8 @@ final class SessionModel {
     var showingOriginal = false
     var selectedPersonID: Int?
     var note: String?
+    /// The score explanation, drawn on the photo so it does not cover Before/After or the shots.
+    var showsScoreInfo = false
     var isUpdating = false
     var isSaving = false
     /// True while a face is chosen and the frames, picker, and toolbar are hidden
@@ -82,6 +84,10 @@ final class SessionModel {
     /// True after Save has written the current blended picture.
     private(set) var resultWasSaved = false
     var confirmStartOver = false
+    #if DEBUG
+    /// Set by the screenshot tour so the score note can be captured open.
+    var requestScoreInfo = false
+    #endif
 
     private var workToken = 0
     private var buildTask: Task<Void, Never>?
@@ -167,6 +173,7 @@ final class SessionModel {
                     step = .review
                     #if DEBUG
                     exportDebugCrops()
+                    scheduleScreenshotTour()
                     #endif
                 case .failed(let message):
                     notice = .message(message)
@@ -231,6 +238,37 @@ final class SessionModel {
     func useBestFaces() {
         choices = automaticChoices
         rerender()
+    }
+
+    /// Uses this shot as the picture the other faces are pasted onto, and builds the swaps again.
+    func useShotAsBase(_ index: Int) {
+        guard shots.contains(where: { $0.index == index }) else { return }
+        guard index != baseShotIndex else { return }
+        baseShotIndex = index
+        let datas = drafts.map(\.imageData)
+        guard datas.count >= 2 else { return }
+        cancelBackgroundWork()
+        let token = workToken
+        isUpdating = true
+        status = "Using this photo as the base…"
+        buildTask = Task {
+            for await event in PhotoPipeline.events(from: datas, forcedBase: index) {
+                if Task.isCancelled || token != workToken { break }
+                switch event {
+                case .status(let text):
+                    status = text
+                case .finished(let output):
+                    apply(output)
+                    step = .review
+                case .failed(let message):
+                    notice = .message(message)
+                }
+            }
+            if token == workToken {
+                isUpdating = false
+                status = ""
+            }
+        }
     }
 
     func backToPicker() {
@@ -526,6 +564,69 @@ final class SessionModel {
     }
 
     #if DEBUG
+    /// Walks the review screen and writes PNGs into Documents/screenshots.
+    private func scheduleScreenshotTour() {
+        let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        guard FileManager.default.fileExists(atPath: docs.appendingPathComponent("screenshot-tour").path) else { return }
+        let folder = docs.appendingPathComponent("screenshots", isDirectory: true)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        Task { @MainActor in
+            let landscape = FileManager.default.fileExists(atPath: docs.appendingPathComponent("landscape").path)
+            if landscape {
+                let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+                if let scene = scenes.first {
+                    scene.requestGeometryUpdate(.iOS(interfaceOrientations: .landscapeRight)) { _ in }
+                }
+                try? await Task.sleep(nanoseconds: 800_000_000)
+            }
+            try? await Task.sleep(nanoseconds: 1_200_000_000)
+            captureWindow("01-review", to: folder)
+            showsScoreInfo = true
+            try? await Task.sleep(nanoseconds: 700_000_000)
+            captureWindow("02-score-info", to: folder)
+            showsScoreInfo = false
+            try? await Task.sleep(nanoseconds: 400_000_000)
+            for person in people {
+                selectPerson(person.id)
+                try? await Task.sleep(nanoseconds: 900_000_000)
+                captureWindow("03-face-\(displayNumber(for: person.id))-tap", to: folder)
+            }
+            if let first = people.first {
+                selectPerson(first.id)
+                try? await Task.sleep(nanoseconds: 700_000_000)
+                stepSelection(by: -1)
+                try? await Task.sleep(nanoseconds: 900_000_000)
+                captureWindow("04-wrap-to-face-\(displayNumber(for: selectedPersonID ?? -1))", to: folder)
+            }
+            if shots.count > 1 {
+                selectedPersonID = nil
+                try? await Task.sleep(nanoseconds: 400_000_000)
+                useShotAsBase(shots[1].index)
+                for _ in 0..<90 {
+                    if !isUpdating { break }
+                    try? await Task.sleep(nanoseconds: 500_000_000)
+                }
+                try? await Task.sleep(nanoseconds: 600_000_000)
+                captureWindow("05-shot-2-selected", to: folder)
+            }
+            try? Data("done".utf8).write(to: folder.appendingPathComponent("done.txt"))
+        }
+    }
+
+    private func captureWindow(_ name: String, to folder: URL) {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        guard let window = scenes.flatMap(\.windows).first(where: \.isKeyWindow) ?? scenes.flatMap(\.windows).first else { return }
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = window.screen.scale
+        let renderer = UIGraphicsImageRenderer(bounds: window.bounds, format: format)
+        let image = renderer.image { _ in
+            window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+        }
+        if let data = image.pngData() {
+            try? data.write(to: folder.appendingPathComponent("\(name).png"))
+        }
+    }
+
     /// Documents/export-crops holds a batch name. Documents/samples holds the photos.
     /// Writes face crops into Documents/r6 so a simulator run can be copied out.
     private func exportDebugCrops() {

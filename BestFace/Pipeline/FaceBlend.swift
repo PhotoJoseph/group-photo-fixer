@@ -58,22 +58,13 @@ enum FaceBlend {
         ), let solid = rasterMask(contour: localContour, bounds: local, width: warped.width, height: warped.height) else {
             return base
         }
-        let mask: [Float]
-        if swap.round4Blend {
-            // Hair sits on this cheek, so the color has to come from the skin
-            // around the face, not from that dark edge. A low-frequency Lab
-            // match plus the target's own lighting keeps the smile and loses the seam.
-            adoptSurroundingSkin(&warped, solid: solid, base: canvas, faceWidth: faceWidth)
-            mask = blur(solid, width: warped.width, height: warped.height, radius: feather)
-        } else {
-            let erodeRadius = max(2, Int((faceWidth * 0.045).rounded()))
-            let eroded = erode(solid, width: warped.width, height: warped.height, radius: erodeRadius)
-            let softened = blur(eroded, width: warped.width, height: warped.height, radius: max(2, Int((faceWidth * 0.045).rounded())))
-            // Feather stays inside the jaw. It must not bleed out into the hair.
-            mask = zip(softened, solid).map { $0 * $1 }
-            let ring = blur(solid, width: warped.width, height: warped.height, radius: max(feather, Int((faceWidth * 0.08).rounded())))
-            matchColor(&warped, solid: solid, ring: ring, base: canvas, bounds: local)
-        }
+        let erodeRadius = max(2, Int((faceWidth * 0.045).rounded()))
+        let eroded = erode(solid, width: warped.width, height: warped.height, radius: erodeRadius)
+        let softened = blur(eroded, width: warped.width, height: warped.height, radius: max(2, Int((faceWidth * 0.045).rounded())))
+        // Feather stays inside the jaw. It must not bleed out into the hair.
+        let mask = zip(softened, solid).map { $0 * $1 }
+        let ring = blur(solid, width: warped.width, height: warped.height, radius: max(feather, Int((faceWidth * 0.08).rounded())))
+        matchColor(&warped, solid: solid, ring: ring, base: canvas, bounds: local)
         blend(warped, mask: mask, onto: &canvas, bounds: local)
         guard let patch = canvas.makeImage() else { return base }
         return draw(patch: patch, onto: base, yUp: bounds) ?? base
@@ -355,6 +346,13 @@ enum FaceBlend {
         return fraction >= 0.22
     }
 
+    /// Hair along the sample ring is much darker than the cheek. Leave it out of the color match.
+    private static func withoutDarkHair(_ samples: [(Double, Double, Double)]) -> [(Double, Double, Double)] {
+        guard let light = median(samples.map(\.0)) else { return samples }
+        let kept = samples.filter { $0.0 >= light - 12 }
+        return kept.count >= 24 ? kept : samples
+    }
+
     private static func median(_ values: [Double]) -> Double? {
         guard !values.isEmpty else { return nil }
         let sorted = values.sorted()
@@ -581,7 +579,9 @@ enum FaceBlend {
                 baseLabs.append(rgbToLab(base.color(x: originX + column, yUp: originY + row)))
             }
         }
-        guard donorLabs.count >= 24, let donorStats = labStats(donorLabs), let baseStats = labStats(baseLabs) else { return }
+        let donorSkin = withoutDarkHair(donorLabs)
+        let baseSkin = withoutDarkHair(baseLabs)
+        guard donorSkin.count >= 24, let donorStats = labStats(donorSkin), let baseStats = labStats(baseSkin) else { return }
         for row in 0..<warped.height {
             for column in 0..<warped.width where solid[row * warped.width + column] > 0.2 {
                 let lab = rgbToLab(warped.color(column: column, yUpRow: row))

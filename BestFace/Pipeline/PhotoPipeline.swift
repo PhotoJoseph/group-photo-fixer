@@ -67,11 +67,11 @@ enum PhotoPipeline {
     static let saveMaxPixel = 16000
     static let workingMaxPixel = previewMaxPixel
 
-    static func events(from datas: [Data]) -> AsyncStream<PipelineEvent> {
+    static func events(from datas: [Data], forcedBase: Int? = nil) -> AsyncStream<PipelineEvent> {
         AsyncStream { continuation in
             let task = Task.detached(priority: .userInitiated) {
                 do {
-                    let output = try make(from: datas) { message in
+                    let output = try make(from: datas, forcedBase: forcedBase) { message in
                         continuation.yield(.status(message))
                     }
                     continuation.yield(.finished(output))
@@ -89,7 +89,11 @@ enum PhotoPipeline {
         }
     }
 
-    static func make(from datas: [Data], progress: @escaping @Sendable (String) -> Void) throws -> PipelineOutput {
+    static func make(
+        from datas: [Data],
+        forcedBase: Int? = nil,
+        progress: @escaping @Sendable (String) -> Void
+    ) throws -> PipelineOutput {
         let started = CFAbsoluteTimeGetCurrent()
         defer { print(String(format: "BestFace make %.3fs", CFAbsoluteTimeGetCurrent() - started)) }
         guard datas.count >= 2 else { throw PipelineError.tooFew }
@@ -172,7 +176,15 @@ enum PhotoPipeline {
             }
         }
         let scores = placements.map { row in row.map(\.score) }
-        guard let base = BestBaseSelector.selectBase(faces: placements) else { throw PipelineError.noFaces }
+        let automatic = BestBaseSelector.selectBase(faces: placements)
+        let base: Int
+        if let forcedBase, images.indices.contains(forcedBase), !faces[forcedBase].isEmpty {
+            base = forcedBase
+        } else if let automatic {
+            base = automatic
+        } else {
+            throw PipelineError.noFaces
+        }
 
         var swaps: [PreparedSwap] = []
         var usable = scores
@@ -192,8 +204,7 @@ enum PhotoPipeline {
                     personID: person.id,
                     shot: shot,
                     donor: donorFace,
-                    baseFace: baseFace,
-                    baseImage: images[base]
+                    baseFace: baseFace
                 )
                 if prepared.acceptable {
                     swaps.append(prepared)
@@ -365,59 +376,57 @@ enum PhotoPipeline {
         personID: Int,
         shot: Int,
         donor: ReadFace,
-        baseFace: ReadFace,
-        baseImage: CGImage
+        baseFace: ReadFace
     ) -> PreparedSwap {
-        let hairOutline = baseFace.landmarks.maskContour()
-        let round4Blend = FaceBlend.baseEdgeHasHair(
-            image: baseImage,
-            contour: hairOutline.count >= 5 ? hairOutline : baseFace.landmarks.skinOutline(),
-            box: baseFace.pixelEllipse
-        )
-        let pair: (source: [Point2D], destination: [Point2D])
+        // Eyes and the nose only. A looser fit was scaling the pasted face up
+        // until the eyes and nose missed the person underneath.
+        let pair = donor.landmarks.anchorCorrespondence(with: baseFace.landmarks)
         var homography: Homography2D
         let residual: Double
-        if round4Blend {
-            // The same fit as round 4. Similarity-only was skewing this face's
-            // hairline, and the tighter mask then painted a dark band.
-            let stable = donor.landmarks.stableCorrespondence(with: baseFace.landmarks)
-            pair = stable.source.count >= 3
-                ? stable
-                : donor.landmarks.correspondence(with: baseFace.landmarks)
-            if let fitted = FaceAlignmentMath.align(source: pair.source, destination: pair.destination),
-               pair.source.count >= 3 {
-                homography = fitted.homography
-                residual = fitted.residual
-            } else {
-                let boxFit = FaceAlignmentMath.similarityMatching(
-                    sourceBox: donor.pixelEllipse,
-                    to: baseFace.pixelEllipse
-                )
-                homography = boxFit.asHomography
-                residual = 0
-            }
+        if let similarity = FaceAlignmentMath.similarity(from: pair.source, to: pair.destination), pair.source.count >= 2 {
+            homography = similarity.asHomography
+            residual = FaceAlignmentMath.meanResidual(similarity.apply, source: pair.source, destination: pair.destination)
         } else {
-            pair = donor.landmarks.anchorCorrespondence(with: baseFace.landmarks)
-            // Similarity only: one scale, one rotation, one slide. An affine fit
-            // was skewing the cheeks off the eyes.
-            if let similarity = FaceAlignmentMath.similarity(from: pair.source, to: pair.destination), pair.source.count >= 2 {
-                homography = similarity.asHomography
-                residual = FaceAlignmentMath.meanResidual(similarity.apply, source: pair.source, destination: pair.destination)
-            } else {
-                let boxFit = FaceAlignmentMath.similarityMatching(
-                    sourceBox: donor.pixelEllipse,
-                    to: baseFace.pixelEllipse
-                )
-                homography = boxFit.asHomography
-                residual = 0
-            }
+            let boxFit = FaceAlignmentMath.similarityMatching(
+                sourceBox: donor.pixelEllipse,
+                to: baseFace.pixelEllipse
+            )
+            homography = boxFit.asHomography
+            residual = 0
         }
-        if round4Blend {
-            homography = scaledToEyeDistance(homography, donor: donor, baseFace: baseFace)
+        var lockedToEyes = false
+        if let error = FaceAlignmentMath.eyeScaleError(
+            homography: homography,
+            donorLeft: donor.landmarks.leftEye,
+            donorRight: donor.landmarks.rightEye,
+            baseLeft: baseFace.landmarks.leftEye,
+            baseRight: baseFace.landmarks.rightEye
+        ), error > FaceAlignmentMath.maximumEyeScaleError,
+           let locked = FaceAlignmentMath.lockingEyes(
+            donorLeft: donor.landmarks.leftEye,
+            donorRight: donor.landmarks.rightEye,
+            baseLeft: baseFace.landmarks.leftEye,
+            baseRight: baseFace.landmarks.rightEye
+           ) {
+            homography = locked
+            lockedToEyes = true
+        }
+        let scaleOK: Bool
+        if let error = FaceAlignmentMath.eyeScaleError(
+            homography: homography,
+            donorLeft: donor.landmarks.leftEye,
+            donorRight: donor.landmarks.rightEye,
+            baseLeft: baseFace.landmarks.leftEye,
+            baseRight: baseFace.landmarks.rightEye
+        ) {
+            scaleOK = error <= FaceAlignmentMath.maximumEyeScaleError
+        } else {
+            scaleOK = false
         }
         // One warp for the whole face. A mesh is kept only when it cannot fold
-        // and it barely differs from that warp. An open mouth on a closed one fails this.
-        let mesh = FaceAlignmentMath.meshForCompositing(
+        // and it barely differs from that warp. An eye-locked fit stays a single
+        // similarity so the mesh cannot scale the face back up.
+        let mesh = lockedToEyes ? [] : FaceAlignmentMath.meshForCompositing(
             source: pair.source,
             destination: pair.destination,
             global: homography,
@@ -445,13 +454,14 @@ enum PhotoPipeline {
         let acceptable = hasEyes
             && lookingAtCamera
             && upright
+            && scaleOK
             && FaceAlignmentMath.landsOnFeatures(
                 source: anchors.source,
                 destination: anchors.destination,
                 homography: homography,
                 faceWidth: baseFace.pixelEllipse.width
             )
-        let contour = round4Blend ? baseFace.landmarks.maskContour() : baseFace.landmarks.skinOutline()
+        let contour = baseFace.landmarks.skinOutline()
         return PreparedSwap(
             personID: personID,
             shotIndex: shot,
@@ -462,39 +472,8 @@ enum PhotoPipeline {
             destinationBox: baseFace.pixelEllipse,
             residual: residual,
             acceptable: acceptable,
-            round4Blend: round4Blend
+            round4Blend: false
         )
-    }
-
-    /// If the warp makes the eyes farther apart than they are on the base photo,
-    /// shrink it about the base eye center. A larger face reads as pasted on.
-    private static func scaledToEyeDistance(
-        _ homography: Homography2D,
-        donor: ReadFace,
-        baseFace: ReadFace
-    ) -> Homography2D {
-        guard let donorLeft = donor.landmarks.leftEye,
-              let donorRight = donor.landmarks.rightEye,
-              let baseLeft = baseFace.landmarks.leftEye,
-              let baseRight = baseFace.landmarks.rightEye else {
-            return homography
-        }
-        let baseGap = baseLeft.distance(to: baseRight)
-        let warpedGap = homography.apply(donorLeft).distance(to: homography.apply(donorRight))
-        guard baseGap > 1, warpedGap > 1 else { return homography }
-        let ratio = warpedGap / baseGap
-        guard ratio > 1.03 || ratio < 0.97 else { return homography }
-        let fix = min(1.12, max(0.88, baseGap / warpedGap))
-        let midX = (baseLeft.x + baseRight.x) / 2
-        let midY = (baseLeft.y + baseRight.y) / 2
-        let toMid = Homography2D(m: [1, 0, midX, 0, 1, midY, 0, 0, 1])
-        let fromMid = Homography2D(m: [1, 0, -midX, 0, 1, -midY, 0, 0, 1])
-        let scale = Homography2D(m: [fix, 0, 0, 0, fix, 0, 0, 0, 1])
-        let aroundCenter = toMid.multiplied(by: scale).multiplied(by: fromMid)
-        #if DEBUG
-        print(String(format: "BestFace eyeScale %.3f -> %.3f", ratio, ratio * fix))
-        #endif
-        return aroundCenter.multiplied(by: homography)
     }
 
     private static func paddedFaceBox(_ box: Rect2D, image: CGImage) -> Rect2D {

@@ -193,6 +193,21 @@ enum LayoutGuide {
         )
     }
 
+    /// The face box in the fitted photo, before pinch and pan. Origin is top-left.
+    static func faceContentRect(normalizedTopLeft: Rect2D, fitWidth: Double, fitHeight: Double) -> Rect2D {
+        Rect2D(
+            x: normalizedTopLeft.x * fitWidth,
+            y: normalizedTopLeft.y * fitHeight,
+            width: normalizedTopLeft.width * fitWidth,
+            height: normalizedTopLeft.height * fitHeight
+        )
+    }
+
+    /// Where that box's center lands on screen after the same zoom and pan as the photo.
+    static func viewCenter(of content: Rect2D, zoom: Double, offsetX: Double, offsetY: Double) -> Point2D {
+        Point2D(x: content.midX * zoom - offsetX, y: content.midY * zoom - offsetY)
+    }
+
     /// Maps a top-left normalized face box onto the aspect-fit image.
     static func viewRect(
         normalizedTopLeft: Rect2D,

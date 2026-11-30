@@ -180,6 +180,72 @@ final class FaceAlignmentTests: XCTestCase {
         XCTAssertFalse(FaceAlignmentMath.isReliable(residual: .infinity, faceWidth: 100))
     }
 
+    func testAnOversizedWarpIsReplacedByOneThatLocksTheEyes() {
+        let donorLeft = Point2D(x: 0, y: 0)
+        let donorRight = Point2D(x: 40, y: 0)
+        let baseLeft = Point2D(x: 100, y: 50)
+        let baseRight = Point2D(x: 140, y: 50)
+        let tooBig = Similarity2D(scale: 2, rotation: 0, translationX: 100, translationY: 50).asHomography
+        let error = FaceAlignmentMath.eyeScaleError(
+            homography: tooBig,
+            donorLeft: donorLeft,
+            donorRight: donorRight,
+            baseLeft: baseLeft,
+            baseRight: baseRight
+        )
+        XCTAssertGreaterThan(error ?? 0, FaceAlignmentMath.maximumEyeScaleError)
+        let locked = FaceAlignmentMath.lockingEyes(
+            donorLeft: donorLeft,
+            donorRight: donorRight,
+            baseLeft: baseLeft,
+            baseRight: baseRight
+        )
+        let fixed = FaceAlignmentMath.eyeScaleError(
+            homography: locked ?? .identity,
+            donorLeft: donorLeft,
+            donorRight: donorRight,
+            baseLeft: baseLeft,
+            baseRight: baseRight
+        )
+        XCTAssertLessThan(fixed ?? 1, 0.001)
+        let left = locked?.apply(donorLeft)
+        XCTAssertEqual(left?.x ?? 0, baseLeft.x, accuracy: 0.01)
+        XCTAssertEqual(left?.y ?? 0, baseLeft.y, accuracy: 0.01)
+    }
+
+    func testFaceBoxesMoveWithThePhotoAfterZoomAndAfterRotation() {
+        let faces = [
+            Rect2D(x: 0.10, y: 0.20, width: 0.18, height: 0.22),
+            Rect2D(x: 0.40, y: 0.22, width: 0.16, height: 0.20),
+            Rect2D(x: 0.62, y: 0.18, width: 0.17, height: 0.24),
+            Rect2D(x: 0.78, y: 0.30, width: 0.14, height: 0.18)
+        ]
+        let portraitFit = (width: 200.0, height: 320.0)
+        let landscapeFit = (width: 420.0, height: 240.0)
+        let portrait = faces.map {
+            LayoutGuide.faceContentRect(normalizedTopLeft: $0, fitWidth: portraitFit.width, fitHeight: portraitFit.height)
+        }
+        let landscape = faces.map {
+            LayoutGuide.faceContentRect(normalizedTopLeft: $0, fitWidth: landscapeFit.width, fitHeight: landscapeFit.height)
+        }
+        for index in faces.indices {
+            XCTAssertEqual(portrait[index].midX / portraitFit.width, faces[index].midX, accuracy: 0.000_1)
+            XCTAssertEqual(landscape[index].midX / landscapeFit.width, faces[index].midX, accuracy: 0.000_1)
+            XCTAssertNotEqual(portrait[index].midX, landscape[index].midX, accuracy: 1)
+        }
+        let zoom = 2.4
+        let offsetX = 80.0
+        let offsetY = 40.0
+        let unzoomed = LayoutGuide.viewCenter(of: portrait[3], zoom: 1, offsetX: 0, offsetY: 0)
+        let zoomed = LayoutGuide.viewCenter(of: portrait[3], zoom: zoom, offsetX: offsetX, offsetY: offsetY)
+        XCTAssertNotEqual(zoomed.x, unzoomed.x, accuracy: 1)
+        for box in portrait {
+            let placed = LayoutGuide.viewCenter(of: box, zoom: zoom, offsetX: offsetX, offsetY: offsetY)
+            XCTAssertEqual(placed.x, box.midX * zoom - offsetX, accuracy: 0.001)
+            XCTAssertEqual(placed.y, box.midY * zoom - offsetY, accuracy: 0.001)
+        }
+    }
+
     func testBoxSimilarityParksTheSourceFaceOnTheBaseFace() {
         let source = Rect2D(x: 10, y: 20, width: 40, height: 50)
         let destination = Rect2D(x: 200, y: 80, width: 80, height: 90)
