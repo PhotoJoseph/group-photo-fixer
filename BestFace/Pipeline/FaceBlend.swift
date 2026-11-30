@@ -22,27 +22,45 @@ struct PreparedSwap: Sendable, Equatable {
 /// Warps a donor face onto the base face and blends it through a soft contour mask.
 enum FaceBlend {
     static func paste(base: CGImage, source: CGImage, swap: PreparedSwap) -> CGImage? {
-        guard var canvas = PixelBuffer(image: base), let donor = PixelBuffer(image: source) else { return nil }
         let rawContour = swap.maskContour.count >= 3 ? swap.maskContour : ellipsePoints(swap.destinationBox)
         let contour = convexHull(rawContour)
-        guard let bounds = pixelBounds(of: contour, insetBy: -swap.destinationBox.width * 0.45, image: canvas) else {
-            return canvas.makeImage()
-        }
         let faceWidth = max(swap.destinationBox.width, 1)
         let feather = max(2, Int((faceWidth * 0.055).rounded()))
-        guard var warped = warp(donor: donor, into: bounds, swap: swap),
-              let solid = rasterMask(contour: contour, bounds: bounds, width: warped.width, height: warped.height) else {
-            return canvas.makeImage()
+        let pad = max(Double(feather) + 2, faceWidth * 0.2)
+        guard var bounds = pixelBounds(of: contour, insetBy: -pad, width: base.width, height: base.height) else {
+            return base
+        }
+        bounds = Rect2D(
+            x: floor(bounds.x),
+            y: floor(bounds.y),
+            width: ceil(bounds.maxX) - floor(bounds.x),
+            height: ceil(bounds.maxY) - floor(bounds.y)
+        )
+        guard bounds.width >= 2, bounds.height >= 2,
+              let donorSpace = sourceBounds(covering: bounds, swap: swap, width: source.width, height: source.height),
+              let basePatch = cropImage(base, yUp: bounds),
+              let donorPatch = cropImage(source, yUp: donorSpace),
+              var canvas = PixelBuffer(image: basePatch),
+              let donor = PixelBuffer(image: donorPatch) else {
+            return base
+        }
+        let local = Rect2D(x: 0, y: 0, width: bounds.width, height: bounds.height)
+        let localContour = contour.map { Point2D(x: $0.x - bounds.x, y: $0.y - bounds.y) }
+        guard var warped = warp(
+            donor: donor,
+            into: local,
+            swap: swap,
+            spaceOrigin: Point2D(x: bounds.x, y: bounds.y),
+            donorOrigin: Point2D(x: donorSpace.x, y: donorSpace.y)
+        ), let solid = rasterMask(contour: localContour, bounds: local, width: warped.width, height: warped.height) else {
+            return base
         }
         let mask = blur(solid, width: warped.width, height: warped.height, radius: feather)
         let ring = blur(solid, width: warped.width, height: warped.height, radius: max(feather, Int((faceWidth * 0.12).rounded())))
-        matchColor(&warped, solid: solid, ring: ring, base: canvas, bounds: bounds)
-        if min(warped.width, warped.height) >= 32 {
-            laplacianBlend(warped, mask: mask, onto: &canvas, bounds: bounds)
-        } else {
-            blend(warped, mask: mask, onto: &canvas, bounds: bounds)
-        }
-        return canvas.makeImage()
+        matchColor(&warped, solid: solid, ring: ring, base: canvas, bounds: local)
+        blend(warped, mask: mask, onto: &canvas, bounds: local)
+        guard let patch = canvas.makeImage() else { return base }
+        return draw(patch: patch, onto: base, yUp: bounds) ?? base
     }
 
     /// The donor face, warped into the base face's crop, so every candidate shares one framing.
@@ -127,7 +145,13 @@ enum FaceBlend {
         return warp(donor: donor, into: crop, swap: swap)?.makeImage()
     }
 
-    private static func warp(donor: PixelBuffer, into bounds: Rect2D, swap: PreparedSwap) -> PixelBuffer? {
+    private static func warp(
+        donor: PixelBuffer,
+        into bounds: Rect2D,
+        swap: PreparedSwap,
+        spaceOrigin: Point2D? = nil,
+        donorOrigin: Point2D = Point2D(x: 0, y: 0)
+    ) -> PixelBuffer? {
         let width = max(1, Int(bounds.width.rounded()))
         let height = max(1, Int(bounds.height.rounded()))
         guard width < 8000, height < 8000 else { return nil }
@@ -136,19 +160,75 @@ enum FaceBlend {
         let mesh = FaceAlignmentMath.meshIsTorn(swap.mesh, fallback: swap.homography, region: swap.destinationBox)
             ? []
             : swap.mesh
+        let origin = spaceOrigin ?? Point2D(x: bounds.x, y: bounds.y)
         for row in 0..<height {
             for column in 0..<width {
-                let basePoint = Point2D(x: bounds.x + Double(column) + 0.5, y: bounds.y + Double(row) + 0.5)
+                let basePoint = Point2D(x: origin.x + Double(column) + 0.5, y: origin.y + Double(row) + 0.5)
                 let landmarkPoint = placementInverse?.apply(basePoint) ?? basePoint
                 let sourcePoint = FaceAlignmentMath.sourcePoint(
                     at: landmarkPoint,
                     mesh: mesh,
                     fallback: swap.homography
                 )
-                buffer.set(column: column, yUpRow: row, color: donor.sample(x: sourcePoint.x, yUp: sourcePoint.y))
+                buffer.set(
+                    column: column,
+                    yUpRow: row,
+                    color: donor.sample(x: sourcePoint.x - donorOrigin.x, yUp: sourcePoint.y - donorOrigin.y)
+                )
             }
         }
         return buffer
+    }
+
+    /// Where the donor pixels for this base patch live, plus a small margin.
+    private static func sourceBounds(covering bounds: Rect2D, swap: PreparedSwap, width: Int, height: Int) -> Rect2D? {
+        guard let placement = swap.placement.inverted(), let toDonor = swap.homography.inverted() else {
+            return Rect2D(x: 0, y: 0, width: Double(width), height: Double(height))
+        }
+        let corners = [
+            Point2D(x: bounds.x, y: bounds.y),
+            Point2D(x: bounds.maxX, y: bounds.y),
+            Point2D(x: bounds.maxX, y: bounds.maxY),
+            Point2D(x: bounds.x, y: bounds.maxY)
+        ].map { toDonor.apply(placement.apply($0)) }
+        guard let lowX = corners.map(\.x).min(), let highX = corners.map(\.x).max(),
+              let lowY = corners.map(\.y).min(), let highY = corners.map(\.y).max() else {
+            return nil
+        }
+        return pixelBounds(
+            of: [
+                Point2D(x: lowX, y: lowY),
+                Point2D(x: highX, y: highY)
+            ],
+            insetBy: -8,
+            width: width,
+            height: height
+        )
+    }
+
+    private static func draw(patch: CGImage, onto base: CGImage, yUp bounds: Rect2D) -> CGImage? {
+        guard let context = CGContext(
+            data: nil,
+            width: base.width,
+            height: base.height,
+            bitsPerComponent: 8,
+            bytesPerRow: 0,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else { return nil }
+        let full = CGRect(x: 0, y: 0, width: base.width, height: base.height)
+        context.draw(base, in: full)
+        // Same coordinates as drawing the whole photo: y grows up from the bottom,
+        // and a patch drawn there lands on the face instead of above it.
+        let dest = CGRect(
+            x: bounds.x,
+            y: bounds.y,
+            width: bounds.width,
+            height: bounds.height
+        )
+        context.interpolationQuality = .high
+        context.draw(patch, in: dest)
+        return context.makeImage()
     }
 
     private static func rasterMask(contour: [Point2D], bounds: Rect2D, width: Int, height: Int) -> [Float]? {
@@ -560,14 +640,15 @@ enum FaceBlend {
         }
     }
 
-    private static func pixelBounds(of points: [Point2D], insetBy inset: Double, image: PixelBuffer) -> Rect2D? {
+    private static func pixelBounds(of points: [Point2D], insetBy inset: Double, width: Int, height: Int) -> Rect2D? {
         guard let lowX = points.map(\.x).min(), let highX = points.map(\.x).max(),
               let lowY = points.map(\.y).min(), let highY = points.map(\.y).max() else { return nil }
         let rect = Rect2D(x: lowX + inset, y: lowY + inset, width: (highX - lowX) - inset * 2, height: (highY - lowY) - inset * 2)
-        let clampedX = min(max(0, rect.x), Double(max(image.width - 1, 0)))
-        let clampedY = min(max(0, rect.y), Double(max(image.height - 1, 0)))
-        let clampedMaxX = min(max(clampedX + 1, rect.maxX), Double(image.width))
-        let clampedMaxY = min(max(clampedY + 1, rect.maxY), Double(image.height))
+        let clampedX = min(max(0, rect.x), Double(max(width - 1, 0)))
+        let clampedY = min(max(0, rect.y), Double(max(height - 1, 0)))
+        let clampedMaxX = min(max(clampedX + 1, rect.maxX), Double(width))
+        let clampedMaxY = min(max(clampedY + 1, rect.maxY), Double(height))
+        guard clampedMaxX - clampedX >= 2, clampedMaxY - clampedY >= 2 else { return nil }
         return Rect2D(x: clampedX, y: clampedY, width: clampedMaxX - clampedX, height: clampedMaxY - clampedY)
     }
 

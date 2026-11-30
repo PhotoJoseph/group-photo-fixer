@@ -84,7 +84,7 @@ Use the name of a simulator you have if iPhone 17 is not in the list. The tests 
 
 ## Limits of this version
 
-- The blended photo is built at up to 2,400 pixels on the long side, so it stays sharp on a phone without running out of memory. It is not a full-resolution export of the original file.
+- While you choose faces, the preview is built at up to 1,600 pixels on the long side so a swap stays quick. Save writes a new JPEG from the original photos, up to 16,000 pixels on the long side.
 - The shots should be the same moment, from nearly the same place. A burst or a small handheld series works best. Photos from very different angles will not line up.
 - Everyone you want in the finished picture needs to be visible in the photo the app starts from. A face that appears only in another shot is not pasted onto an empty background.
 - Very small, covered, or turned-away faces can be missed. At most 12 faces per photo are used. If the detailed face model cannot start, the app uses the smile and blink detector instead and still builds the picture.

@@ -2,7 +2,10 @@ import CoreGraphics
 import Foundation
 
 struct CompositingPlan: Sendable {
+    /// Preview-sized photos. Swaps are in this pixel space.
     var shotJPEGs: [Data]
+    /// The files the person picked, kept so Save can render them at full size.
+    var sourceDatas: [Data]
     var baseIndex: Int
     var swaps: [PreparedSwap]
 }
@@ -26,6 +29,8 @@ enum FaceCompositor {
         swaps: [PreparedSwap],
         choices: [Int: Int]
     ) -> RenderedPhoto? {
+        let started = CFAbsoluteTimeGetCurrent()
+        defer { print(String(format: "BestFace swap %.3fs", CFAbsoluteTimeGetCurrent() - started)) }
         guard images.indices.contains(baseIndex) else { return nil }
         var current = images[baseIndex]
         var skipped = 0

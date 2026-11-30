@@ -84,6 +84,8 @@ final class SessionModel {
     private var renderToken = 0
     private var resultJPEG: Data?
     private var suppressPickerReload = false
+    /// Finished previews, keyed by the chosen shot of each face, so going back to a face is instant.
+    private var renderCache: [String: Data] = [:]
 
     /// A blended picture that has not been saved yet.
     var hasUnsavedWork: Bool {
@@ -236,7 +238,7 @@ final class SessionModel {
     }
 
     func save() async {
-        guard let resultJPEG, !isSaving else { return }
+        guard !isSaving, resultImage != nil || resultJPEG != nil else { return }
         isSaving = true
         defer { isSaving = false }
         let status = await requestAddAccess()
@@ -244,10 +246,24 @@ final class SessionModel {
             notice = .needPhotoAccess
             return
         }
+        let plan = plan
+        let choices = choices
+        let preview = resultJPEG
+        let jpeg: Data? = await Task.detached(priority: .userInitiated) {
+            if let plan, let full = PhotoPipeline.fullResolutionJPEG(plan: plan, choices: choices) {
+                return full
+            }
+            return preview
+        }.value
+        guard let jpeg else {
+            notice = .message("The photo couldn't be saved.")
+            return
+        }
+        resultJPEG = jpeg
         do {
             try await PHPhotoLibrary.shared().performChanges {
                 let request = PHAssetCreationRequest.forAsset()
-                request.addResource(with: .photo, data: resultJPEG, options: nil)
+                request.addResource(with: .photo, data: jpeg, options: nil)
             }
             notice = .saved
             resultWasSaved = true
@@ -325,6 +341,8 @@ final class SessionModel {
         selectedPersonID = nil
         isUpdating = false
         resultWasSaved = false
+        renderCache.removeAll()
+        renderCache[choiceKey()] = output.resultJPEG
     }
 
     private func clearReview() {
@@ -341,6 +359,11 @@ final class SessionModel {
         showingOriginal = false
         isUpdating = false
         resultWasSaved = false
+        renderCache.removeAll()
+    }
+
+    private func choiceKey() -> String {
+        choices.keys.sorted().map { "\($0)=\(choices[$0] ?? -1)" }.joined(separator: ",")
     }
 
     private func rerender() {
@@ -349,6 +372,14 @@ final class SessionModel {
         renderToken += 1
         let token = renderToken
         let choicesCopy = choices
+        let key = choiceKey()
+        if let cached = renderCache[key] {
+            resultJPEG = cached
+            resultImage = UIImage(data: cached)
+            resultWasSaved = false
+            isUpdating = false
+            return
+        }
         isUpdating = true
         renderTask = Task {
             let rendered = await Task.detached(priority: .userInitiated) {
@@ -358,6 +389,7 @@ final class SessionModel {
             if let rendered {
                 resultJPEG = rendered.jpeg
                 resultImage = UIImage(data: rendered.jpeg)
+                renderCache[key] = rendered.jpeg
                 resultWasSaved = false
                 if rendered.skippedSwaps > 0 {
                     note = "A face that didn't land in the right place was left unchanged."

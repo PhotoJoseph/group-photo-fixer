@@ -60,9 +60,12 @@ enum PipelineError: LocalizedError {
 
 /// Finds faces, lines the shots up, and builds one photo.
 enum PhotoPipeline {
-    /// Longest side of the working image. Full camera files are much larger
-    /// than a phone can blend all at once.
-    static let workingMaxPixel = 2400
+    /// Longest side while choosing faces. Sharp enough for the phone screen,
+    /// and small enough that a swap can finish immediately.
+    static let previewMaxPixel = 1600
+    /// Save uses the original pixels, down to this only if a file is enormous.
+    static let saveMaxPixel = 16000
+    static let workingMaxPixel = previewMaxPixel
 
     static func events(from datas: [Data]) -> AsyncStream<PipelineEvent> {
         AsyncStream { continuation in
@@ -87,6 +90,8 @@ enum PhotoPipeline {
     }
 
     static func make(from datas: [Data], progress: @escaping @Sendable (String) -> Void) throws -> PipelineOutput {
+        let started = CFAbsoluteTimeGetCurrent()
+        defer { print(String(format: "BestFace make %.3fs", CFAbsoluteTimeGetCurrent() - started)) }
         guard datas.count >= 2 else { throw PipelineError.tooFew }
         guard datas.count <= 10 else { throw PipelineError.tooMany }
 
@@ -94,7 +99,7 @@ enum PhotoPipeline {
         var images: [CGImage] = []
         for data in datas {
             try Task.checkCancellation()
-            if let image = ImageCoding.image(data: data, maxPixel: workingMaxPixel) {
+            if let image = ImageCoding.image(data: data, maxPixel: previewMaxPixel) {
                 images.append(image)
             }
         }
@@ -245,6 +250,7 @@ enum PhotoPipeline {
         return PipelineOutput(
             plan: CompositingPlan(
                 shotJPEGs: shotJPEGs,
+                sourceDatas: datas,
                 baseIndex: base,
                 swaps: swaps
             ),
@@ -256,6 +262,57 @@ enum PhotoPipeline {
             resultJPEG: rendered.jpeg,
             note: notes.isEmpty ? nil : notes.joined(separator: " ")
         )
+    }
+
+    /// The picture written to the photo library. Preview swaps are scaled up
+    /// onto the original files. The long side is not capped at the preview size.
+    static func fullResolutionJPEG(plan: CompositingPlan, choices: [Int: Int]) -> Data? {
+        let started = CFAbsoluteTimeGetCurrent()
+        let fulls = plan.sourceDatas.compactMap { ImageCoding.image(data: $0, maxPixel: saveMaxPixel) }
+        let previews = plan.shotJPEGs.compactMap { ImageCoding.image(fromJPEG: $0) }
+        guard fulls.count == plan.sourceDatas.count, previews.count == fulls.count,
+              previews.indices.contains(plan.baseIndex) else {
+            return nil
+        }
+        let scaled = plan.swaps.map { swap in
+            scale(swap, basePreview: previews[plan.baseIndex], baseFull: fulls[plan.baseIndex], donorPreview: previews[swap.shotIndex], donorFull: fulls[swap.shotIndex])
+        }
+        guard let rendered = FaceCompositor.render(
+            images: fulls,
+            baseIndex: plan.baseIndex,
+            swaps: scaled,
+            choices: choices
+        ) else { return nil }
+        print(String(format: "BestFace save %.3fs", CFAbsoluteTimeGetCurrent() - started))
+        return rendered.jpeg
+    }
+
+    private static func scale(
+        _ swap: PreparedSwap,
+        basePreview: CGImage,
+        baseFull: CGImage,
+        donorPreview: CGImage,
+        donorFull: CGImage
+    ) -> PreparedSwap {
+        let baseX = Double(baseFull.width) / Double(max(basePreview.width, 1))
+        let baseY = Double(baseFull.height) / Double(max(basePreview.height, 1))
+        let donorX = Double(donorFull.width) / Double(max(donorPreview.width, 1))
+        let donorY = Double(donorFull.height) / Double(max(donorPreview.height, 1))
+        let scaleBase = Homography2D(m: [baseX, 0, 0, 0, baseY, 0, 0, 0, 1])
+        let undoDonor = Homography2D(m: [1 / donorX, 0, 0, 0, 1 / donorY, 0, 0, 0, 1])
+        var scaled = swap
+        scaled.homography = scaleBase.multiplied(by: swap.homography.multiplied(by: undoDonor))
+        scaled.placement = .identity
+        // Full size uses the same single warp. A mesh fitted on the preview is not scaled.
+        scaled.mesh = []
+        scaled.maskContour = swap.maskContour.map { Point2D(x: $0.x * baseX, y: $0.y * baseY) }
+        scaled.destinationBox = Rect2D(
+            x: swap.destinationBox.x * baseX,
+            y: swap.destinationBox.y * baseY,
+            width: swap.destinationBox.width * baseX,
+            height: swap.destinationBox.height * baseY
+        )
+        return scaled
     }
 
     private static func prepareSwap(
