@@ -23,7 +23,8 @@ struct PreparedSwap: Sendable, Equatable {
 enum FaceBlend {
     static func paste(base: CGImage, source: CGImage, swap: PreparedSwap) -> CGImage? {
         guard var canvas = PixelBuffer(image: base), let donor = PixelBuffer(image: source) else { return nil }
-        let contour = swap.maskContour.count >= 3 ? swap.maskContour : ellipsePoints(swap.destinationBox)
+        let rawContour = swap.maskContour.count >= 3 ? swap.maskContour : ellipsePoints(swap.destinationBox)
+        let contour = convexHull(rawContour)
         guard let bounds = pixelBounds(of: contour, insetBy: -swap.destinationBox.width * 0.45, image: canvas) else {
             return canvas.makeImage()
         }
@@ -129,16 +130,19 @@ enum FaceBlend {
     private static func warp(donor: PixelBuffer, into bounds: Rect2D, swap: PreparedSwap) -> PixelBuffer? {
         let width = max(1, Int(bounds.width.rounded()))
         let height = max(1, Int(bounds.height.rounded()))
-        guard width < 4000, height < 4000 else { return nil }
+        guard width < 8000, height < 8000 else { return nil }
         var buffer = PixelBuffer(width: width, height: height)
         let placementInverse = swap.placement.inverted()
+        let mesh = FaceAlignmentMath.meshIsTorn(swap.mesh, fallback: swap.homography, region: swap.destinationBox)
+            ? []
+            : swap.mesh
         for row in 0..<height {
             for column in 0..<width {
                 let basePoint = Point2D(x: bounds.x + Double(column) + 0.5, y: bounds.y + Double(row) + 0.5)
                 let landmarkPoint = placementInverse?.apply(basePoint) ?? basePoint
                 let sourcePoint = FaceAlignmentMath.sourcePoint(
                     at: landmarkPoint,
-                    mesh: swap.mesh,
+                    mesh: mesh,
                     fallback: swap.homography
                 )
                 buffer.set(column: column, yUpRow: row, color: donor.sample(x: sourcePoint.x, yUp: sourcePoint.y))
@@ -511,6 +515,39 @@ enum FaceBlend {
             previous = index
         }
         return inside
+    }
+
+    /// One solid outline. A hull cannot pinch shut across the mouth, so base
+    /// pixels cannot show through the lips or the nose.
+    private static func convexHull(_ points: [Point2D]) -> [Point2D] {
+        let unique = points.reduce(into: [Point2D]()) { result, point in
+            if !result.contains(where: { $0.distance(to: point) < 0.5 }) {
+                result.append(point)
+            }
+        }
+        guard unique.count >= 3 else { return unique }
+        let sorted = unique.sorted { $0.x == $1.x ? $0.y < $1.y : $0.x < $1.x }
+        func cross(_ o: Point2D, _ a: Point2D, _ b: Point2D) -> Double {
+            (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x)
+        }
+        var lower: [Point2D] = []
+        for point in sorted {
+            while lower.count >= 2, cross(lower[lower.count - 2], lower[lower.count - 1], point) <= 0 {
+                lower.removeLast()
+            }
+            lower.append(point)
+        }
+        var upper: [Point2D] = []
+        for point in sorted.reversed() {
+            while upper.count >= 2, cross(upper[upper.count - 2], upper[upper.count - 1], point) <= 0 {
+                upper.removeLast()
+            }
+            upper.append(point)
+        }
+        lower.removeLast()
+        upper.removeLast()
+        let hull = lower + upper
+        return hull.count >= 3 ? hull : unique
     }
 
     private static func ellipsePoints(_ rect: Rect2D) -> [Point2D] {

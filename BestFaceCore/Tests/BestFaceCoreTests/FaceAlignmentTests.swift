@@ -112,6 +112,47 @@ final class FaceAlignmentTests: XCTestCase {
         XCTAssertEqual(sampled.distance(to: inside), 0, accuracy: 0.05)
     }
 
+    func testAnOpenMouthThatFoldsIsNotUsedAsAMesh() {
+        let destination = [
+            Point2D(x: 0, y: 0),
+            Point2D(x: 30, y: 0),
+            Point2D(x: 30, y: 30),
+            Point2D(x: 0, y: 30)
+        ]
+        // Two corners trade places, the way an open mouth's landmarks cross a closed one.
+        let source = [
+            Point2D(x: 0, y: 0),
+            Point2D(x: 0, y: 30),
+            Point2D(x: 30, y: 30),
+            Point2D(x: 30, y: 0)
+        ]
+        XCTAssertTrue(FaceAlignmentMath.foldFreeMesh(source: source, destination: destination).isEmpty)
+        let global = FaceAlignmentMath.align(source: source, destination: destination)
+        let used = FaceAlignmentMath.meshForCompositing(
+            source: source,
+            destination: destination,
+            global: global?.homography ?? .identity,
+            faceWidth: 30
+        )
+        XCTAssertTrue(used.isEmpty)
+        XCTAssertFalse(FaceAlignmentMath.meshIsTorn([], fallback: global?.homography ?? .identity, region: Rect2D(x: 0, y: 0, width: 30, height: 30)))
+    }
+
+    func testASmoothWarpIsNotReportedAsTorn() {
+        let original = Similarity2D(scale: 1.2, rotation: 0.2, translationX: 4, translationY: -3)
+        let source = facePoints()
+        let destination = source.map(original.apply)
+        let region = Rect2D(x: 0, y: 0, width: 14, height: 12)
+        XCTAssertFalse(FaceAlignmentMath.meshIsTorn([], fallback: original.asHomography, region: region))
+        let mesh = FaceAlignmentMath.meshForCompositing(
+            source: source,
+            destination: destination,
+            global: original.asHomography,
+            faceWidth: 14
+        )
+        XCTAssertFalse(FaceAlignmentMath.meshIsTorn(mesh, fallback: original.asHomography, region: region))
+    }
+
     func testALargeResidualIsNotReliable() {
         XCTAssertTrue(FaceAlignmentMath.isReliable(residual: 2, faceWidth: 100))
         XCTAssertFalse(FaceAlignmentMath.isReliable(residual: 20, faceWidth: 100))

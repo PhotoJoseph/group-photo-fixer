@@ -255,8 +255,9 @@ enum FaceAlignmentMath {
         return best
     }
 
-    /// Piecewise warp. Each triangle gets its own affine, so a turned head can
-    /// stretch the jaw without dragging the eyes.
+    /// Piecewise warp. A triangle whose source and destination wind in opposite
+    /// directions is left out: that is a flipped mouth or eye, and painting it
+    /// tears the face.
     static func mesh(source: [Point2D], destination: [Point2D]) -> [MeshTriangle] {
         guard source.count == destination.count, source.count >= 3 else { return [] }
         let sourceCenter = centroid(source)
@@ -270,13 +271,82 @@ enum FaceAlignmentMath {
             let second = order[(index + 1) % order.count]
             let destinationTriangle = [destinationCenter, destination[first], destination[second]]
             let sourceTriangle = [sourceCenter, source[first], source[second]]
-            guard abs(signedArea(destinationTriangle)) > 1e-8,
+            let destArea = signedArea(destinationTriangle)
+            let sourceArea = signedArea(sourceTriangle)
+            guard destArea * sourceArea > 1e-8,
                   let toSource = affine(from: destinationTriangle, to: sourceTriangle) else {
                 continue
             }
             triangles.append(MeshTriangle(destination: destinationTriangle, toSource: toSource))
         }
         return triangles
+    }
+
+    /// Every fan triangle, or nothing. One rejected triangle means the mesh has
+    /// a hole, so the caller should use the single global warp instead.
+    static func foldFreeMesh(source: [Point2D], destination: [Point2D]) -> [MeshTriangle] {
+        let built = mesh(source: source, destination: destination)
+        guard built.count == source.count, source.count >= 3 else { return [] }
+        return built
+    }
+
+    /// True when neighboring samples of the mesh jump farther than a smooth warp would.
+    static func meshIsTorn(_ mesh: [MeshTriangle], fallback: Homography2D, region: Rect2D) -> Bool {
+        guard !mesh.isEmpty, region.width > 1, region.height > 1 else { return false }
+        let steps = 6
+        var samples = Array(repeating: Array(repeating: Point2D(x: 0, y: 0), count: steps + 1), count: steps + 1)
+        for row in 0...steps {
+            for column in 0...steps {
+                let point = Point2D(
+                    x: region.x + region.width * Double(column) / Double(steps),
+                    y: region.y + region.height * Double(row) / Double(steps)
+                )
+                samples[row][column] = sourcePoint(at: point, mesh: mesh, fallback: fallback)
+            }
+        }
+        let limit = max(region.width, region.height) / Double(steps) * 3.5
+        for row in 0...steps {
+            for column in 0...steps {
+                if column < steps, samples[row][column].distance(to: samples[row][column + 1]) > limit {
+                    return true
+                }
+                if row < steps, samples[row][column].distance(to: samples[row + 1][column]) > limit {
+                    return true
+                }
+            }
+        }
+        return false
+    }
+
+    /// A local mesh only when it cannot fold and it stays close to the global warp.
+    /// Anything else is dropped so the face is one similarity, affine, or homography.
+    static func meshForCompositing(
+        source: [Point2D],
+        destination: [Point2D],
+        global: Homography2D,
+        faceWidth: Double
+    ) -> [MeshTriangle] {
+        let built = foldFreeMesh(source: source, destination: destination)
+        guard !built.isEmpty, let inverse = global.inverted() else { return [] }
+        let limit = max(3, faceWidth * 0.05)
+        for triangle in built {
+            for point in triangle.destination {
+                let local = triangle.toSource.apply(point)
+                let smooth = inverse.apply(point)
+                if local.distance(to: smooth) > limit { return [] }
+            }
+        }
+        let region = boundsOf(destination)
+        if meshIsTorn(built, fallback: global, region: region) { return [] }
+        return built
+    }
+
+    private static func boundsOf(_ points: [Point2D]) -> Rect2D {
+        guard let lowX = points.map(\.x).min(), let highX = points.map(\.x).max(),
+              let lowY = points.map(\.y).min(), let highY = points.map(\.y).max() else {
+            return .zero
+        }
+        return Rect2D(x: lowX, y: lowY, width: max(1, highX - lowX), height: max(1, highY - lowY))
     }
 
     /// Where a base-photo pixel should sample the donor. The mesh wins inside the face.
@@ -448,6 +518,32 @@ struct FaceLandmarkMap: Equatable, Sendable {
         add(mouthRight, destination.mouthRight)
         add(mouthBottom, destination.mouthBottom)
         add(mouthCenter, destination.mouthCenter)
+        let jawCount = min(jaw.count, destination.jaw.count)
+        if jawCount >= 5 {
+            for index in 0..<jawCount {
+                sourcePoints.append(jaw[index])
+                destinationPoints.append(destination.jaw[index])
+            }
+        }
+        add(foreheadLeft, destination.foreheadLeft)
+        add(foreheadCenter, destination.foreheadCenter)
+        add(foreheadRight, destination.foreheadRight)
+        return (sourcePoints, destinationPoints)
+    }
+
+    /// Eyes, nose, jaw, and forehead. The mouth is left out so an open smile
+    /// does not drag the rest of the face, and is not warped on its own.
+    func stableCorrespondence(with destination: FaceLandmarkMap) -> (source: [Point2D], destination: [Point2D]) {
+        var sourcePoints: [Point2D] = []
+        var destinationPoints: [Point2D] = []
+        func add(_ source: Point2D?, _ target: Point2D?) {
+            guard let source, let target else { return }
+            sourcePoints.append(source)
+            destinationPoints.append(target)
+        }
+        add(leftEye, destination.leftEye)
+        add(rightEye, destination.rightEye)
+        add(nose, destination.nose)
         let jawCount = min(jaw.count, destination.jaw.count)
         if jawCount >= 5 {
             for index in 0..<jawCount {

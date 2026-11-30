@@ -166,9 +166,7 @@ enum PhotoPipeline {
                     personID: person.id,
                     shot: shot,
                     donor: donorFace,
-                    baseFace: baseFace,
-                    sourceImage: images[shot],
-                    baseImage: images[base]
+                    baseFace: baseFace
                 )
                 if prepared.acceptable {
                     swaps.append(prepared)
@@ -264,18 +262,17 @@ enum PhotoPipeline {
         personID: Int,
         shot: Int,
         donor: ReadFace,
-        baseFace: ReadFace,
-        sourceImage: CGImage,
-        baseImage: CGImage
+        baseFace: ReadFace
     ) -> PreparedSwap {
-        let pair = donor.landmarks.correspondence(with: baseFace.landmarks)
+        let stable = donor.landmarks.stableCorrespondence(with: baseFace.landmarks)
+        let pair = stable.source.count >= 3
+            ? stable
+            : donor.landmarks.correspondence(with: baseFace.landmarks)
         let fitted = FaceAlignmentMath.align(source: pair.source, destination: pair.destination)
         let homography: Homography2D
-        let mesh: [MeshTriangle]
         let residual: Double
         if let fitted, pair.source.count >= 3 {
             homography = fitted.homography
-            mesh = FaceAlignmentMath.mesh(source: pair.source, destination: pair.destination)
             residual = fitted.residual
         } else {
             let boxFit = FaceAlignmentMath.similarityMatching(
@@ -283,16 +280,17 @@ enum PhotoPipeline {
                 to: baseFace.pixelEllipse
             )
             homography = boxFit.asHomography
-            mesh = []
             residual = 0
         }
-        let placement = FaceBlend.refinedPlacement(
-            source: sourceImage,
-            base: baseImage,
-            homography: homography,
-            mesh: mesh,
-            destinationBox: baseFace.pixelEllipse
+        // One warp for the whole face. A mesh is kept only when it cannot fold
+        // and it barely differs from that warp. An open mouth on a closed one fails this.
+        let mesh = FaceAlignmentMath.meshForCompositing(
+            source: pair.source,
+            destination: pair.destination,
+            global: homography,
+            faceWidth: baseFace.pixelEllipse.width
         )
+        let placement = Homography2D.identity
         let acceptable: Bool
         if pair.source.count >= 3 {
             acceptable = FaceAlignmentMath.isReliable(residual: residual, faceWidth: baseFace.pixelEllipse.width)
