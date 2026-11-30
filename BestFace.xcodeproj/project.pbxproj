@@ -11,6 +11,7 @@
 		7E10379F2A957DDA0C49CFAA /* SessionModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = C842A7A5B2BBD5C83CA9C4A9 /* SessionModel.swift */; };
 		82ED33FEA43B3E37A2499357 /* DuoRegions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 46B88F49ED0A171DE40CB3AB /* DuoRegions.swift */; };
 		C4E8A19B2D7F4601A8B3C5D0 /* DuoRegionReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7D91E2A4C6F4803E5A1B9C2 /* DuoRegionReader.swift */; };
+		E1A2B3C4D5E6F708192A3B01 /* BuildStamp.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1A2B3C4D5E6F708192A3B02 /* BuildStamp.swift */; };
 		7D067135B318AFDE27BC32D2 /* ImageCoding.swift in Sources */ = {isa = PBXBuildFile; fileRef = F658868C1DAB053C43D008F3 /* ImageCoding.swift */; };
 		E22A76AF2375178AB2D4C5A7 /* FaceReading.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1EDFE744CD1A9AC312A2D3D8 /* FaceReading.swift */; };
 		493B32A7FA63F1041D6C8857 /* ImageAlignment.swift in Sources */ = {isa = PBXBuildFile; fileRef = 73F52900FA5D288B2961E00A /* ImageAlignment.swift */; };
@@ -54,6 +55,7 @@
 		C842A7A5B2BBD5C83CA9C4A9 /* SessionModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionModel.swift; sourceTree = "<group>"; };
 		46B88F49ED0A171DE40CB3AB /* DuoRegions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DuoRegions.swift; sourceTree = "<group>"; };
 		B7D91E2A4C6F4803E5A1B9C2 /* DuoRegionReader.swift */ = {isa = PBXFileReference; explicitFileType = sourcecode.swift; includeInIndex = 0; name = DuoRegionReader.swift; path = DuoRegionReader.swift; sourceTree = DERIVED_FILE_DIR; };
+		E1A2B3C4D5E6F708192A3B02 /* BuildStamp.swift */ = {isa = PBXFileReference; explicitFileType = sourcecode.swift; includeInIndex = 0; name = BuildStamp.swift; path = BuildStamp.swift; sourceTree = DERIVED_FILE_DIR; };
 		F658868C1DAB053C43D008F3 /* ImageCoding.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImageCoding.swift; sourceTree = "<group>"; };
 		1EDFE744CD1A9AC312A2D3D8 /* FaceReading.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FaceReading.swift; sourceTree = "<group>"; };
 		73F52900FA5D288B2961E00A /* ImageAlignment.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImageAlignment.swift; sourceTree = "<group>"; };
@@ -181,6 +183,7 @@
 				C842A7A5B2BBD5C83CA9C4A9 /* SessionModel.swift */,
 				46B88F49ED0A171DE40CB3AB /* DuoRegions.swift */,
 				B7D91E2A4C6F4803E5A1B9C2 /* DuoRegionReader.swift */,
+				E1A2B3C4D5E6F708192A3B02 /* BuildStamp.swift */,
 				132E33EEED145B7EFBEEDBE6 /* Pipeline */,
 				58492F208780FA5EF3807E8F /* Views */,
 				E5E2F704E8A3F31701361624 /* Assets.xcassets */,
@@ -214,6 +217,7 @@
 			buildConfigurationList = 8A4C137FDF67CE32F42E0D24 /* Build configuration list for PBXNativeTarget "BestFace" */;
 			buildPhases = (
 				A9C3E71F5B2D4A608E1C7F44 /* Generate Duo Region Reader */,
+				E1A2B3C4D5E6F708192A3B03 /* Generate Build Stamp */,
 				8682261519D15BD64A9E5D31 /* Sources */,
 				F001BC2AF9EB5498B3360756 /* Frameworks */,
 				E28FAD8F60ECDED9B4AD087A /* Resources */,
@@ -314,6 +318,26 @@
 			shellPath = /bin/sh;
 			shellScript = "/bin/sh \"${SRCROOT}/Scripts/generate-duo-region-reader.sh\"\n";
 		};
+		E1A2B3C4D5E6F708192A3B03 /* Generate Build Stamp */ = {
+			isa = PBXShellScriptBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+				"$(SRCROOT)/Scripts/generate-build-stamp.sh",
+			);
+			name = "Generate Build Stamp";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+				"$(DERIVED_FILE_DIR)/BuildStamp.swift",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "/bin/sh \"${SRCROOT}/Scripts/generate-build-stamp.sh\"\n";
+		};
 /* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
@@ -325,6 +349,7 @@
 				7E10379F2A957DDA0C49CFAA /* SessionModel.swift in Sources */,
 				82ED33FEA43B3E37A2499357 /* DuoRegions.swift in Sources */,
 				C4E8A19B2D7F4601A8B3C5D0 /* DuoRegionReader.swift in Sources */,
+				E1A2B3C4D5E6F708192A3B01 /* BuildStamp.swift in Sources */,
 				7D067135B318AFDE27BC32D2 /* ImageCoding.swift in Sources */,
 				E22A76AF2375178AB2D4C5A7 /* FaceReading.swift in Sources */,
 				493B32A7FA63F1041D6C8857 /* ImageAlignment.swift in Sources */,

@@ -88,6 +88,12 @@ struct PickPhotosView: View {
                 }
                 .frame(maxWidth: .infinity)
                 .disabled(!session.canStartOver)
+
+                Text(versionLabel)
+                    .font(.caption2)
+                    .foregroundStyle(.tertiary)
+                    .frame(maxWidth: .infinity)
+                    .accessibilityLabel("App version \(versionLabel)")
             }
             .padding(24)
             .frame(maxWidth: 1100, maxHeight: .infinity, alignment: .top)
@@ -114,6 +120,18 @@ struct PickPhotosView: View {
                 .presentationDetents([.medium, .large])
             }
         }
+    }
+
+    /// "v1.0 (build 4) · abc1234", from the app's version and the git commit it was built from.
+    private var versionLabel: String {
+        let info = Bundle.main.infoDictionary
+        let short = info?["CFBundleShortVersionString"] as? String ?? ""
+        let build = info?["CFBundleVersion"] as? String ?? ""
+        var text = "v\(short) (build \(build))"
+        if !BuildStamp.commit.isEmpty {
+            text += " · \(BuildStamp.commit)"
+        }
+        return text
     }
 
     private func thumbnail(_ draft: PhotoDraft, number: Int) -> some View {
