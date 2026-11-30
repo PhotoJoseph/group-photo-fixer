@@ -40,6 +40,24 @@ final class LayoutGuideTests: XCTestCase {
         XCTAssertFalse(frames.photo.intersects(frames.panel))
     }
 
+    func testAFullyOpenDuoInnerScreenUsesTwoPanes() {
+        // Cover display, or the inner display before the hinge reports open.
+        let closed = LayoutGuide.frames(width: 669, height: 951, horizontalRegular: false, division: nil)
+        XCTAssertFalse(closed.sideBySide)
+
+        let open = LayoutGuide.frames(
+            width: 669,
+            height: 951,
+            horizontalRegular: false,
+            division: nil,
+            innerScreenOpen: true
+        )
+        XCTAssertTrue(open.sideBySide)
+        XCTAssertEqual(open.photo.height, 951, accuracy: 0.001)
+        XCTAssertEqual(open.photo.width + open.panel.width, 669, accuracy: 0.001)
+        XCTAssertFalse(open.photo.intersects(open.panel))
+    }
+
     func testAPortraitIPadStacksSoThePhotoStaysWide() {
         let frames = LayoutGuide.frames(width: 820, height: 1180, horizontalRegular: true, division: nil)
         XCTAssertFalse(frames.sideBySide)

@@ -4,15 +4,31 @@ import SwiftUI
 ///
 /// The fold is a division reserved region. It is active only while the phone
 /// is partly open. Fully open, fully closed, and every earlier iPhone or iPad
-/// report no division, and the layout uses the window size and size class.
+/// report no active division. Fully open still has a hinge status, and that
+/// is what puts the two panes on the inner screen.
 ///
 /// `DuoRegionReader` is generated when the app is built. Xcode looks through
 /// the SDK for `GeometryProxy.reservedRegions`. The iOS 26.5 SDK does not
-/// have that method, so the generated reader returns no hinge. A later SDK
-/// that declares it generates the real reader, still behind an iOS 27.1
-/// availability check. The size-class layout does not depend on either path.
+/// have that method, so the generated reader returns no hinge. Xcode 27.2's
+/// iOS 27.2 SDK does, and the generated reader calls it, still behind an
+/// iOS 27.1 availability check. The size-class layout does not depend on either path.
 enum DuoRegions {
     static func division(in proxy: GeometryProxy) -> DivisionBox? {
         DuoRegionReader.division(in: proxy)
+    }
+}
+
+/// Watches the hinge and reports when the inner screen is fully open.
+struct InnerScreenReader: ViewModifier {
+    @Binding var isOpen: Bool
+
+    func body(content: Content) -> some View {
+        if #available(iOS 27.1, *) {
+            content.onHingeChange { _, context in
+                isOpen = context.hinge?.status == .fullyOpen
+            }
+        } else {
+            content
+        }
     }
 }

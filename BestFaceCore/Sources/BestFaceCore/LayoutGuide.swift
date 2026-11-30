@@ -33,7 +33,8 @@ enum LayoutGuide {
         width: Double,
         height: Double,
         horizontalRegular: Bool,
-        division: DivisionBox?
+        division: DivisionBox?,
+        innerScreenOpen: Bool = false
     ) -> LayoutFrames {
         guard width > 1, height > 1 else { return .empty }
 
@@ -45,12 +46,18 @@ enum LayoutGuide {
         // keeps the full width. An open foldable is nearly square: that shape
         // gets the photo on one side and the faces on the other, even if the
         // width size class has not flipped to regular yet.
+        //
+        // iPhone Duo's inner screen is a little taller than that (about 669 by
+        // 951 points). Fully open, the hinge says so and there is no fold gap.
+        // That screen still has room for two panes. A portrait iPad is a similar
+        // shape but has no hinge, so it stays stacked.
         let shorter = min(width, height)
         let longer = max(width, height)
         let nearSquare = shorter > 1 && longer / shorter <= 1.25
         let openFoldable = nearSquare && shorter >= sideBySideMinHeight && longer >= 680
+        let openInnerScreen = innerScreenOpen && shorter >= sideBySideMinHeight && longer >= 680
         let notATallPage = height <= width * 1.15
-        let sideBySide = openFoldable || (notATallPage && (
+        let sideBySide = openFoldable || openInnerScreen || (notATallPage && (
             (width >= sideBySideMinWidth && height >= sideBySideMinHeight)
                 || (horizontalRegular && width >= 600 && height >= sideBySideMinHeight)
         ))

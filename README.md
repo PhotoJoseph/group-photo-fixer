@@ -6,11 +6,11 @@ Everything happens on the iPhone or iPad. The app does not use an account, the i
 
 ## What you need
 
-- A Mac with Xcode 26.6 or later, from the Mac App Store. This project was built and run with Xcode 26.6. It does not need Xcode 27.
+- A Mac with Xcode 26.6 or later, from the Mac App Store. This project was built and run with Xcode 27.2. Xcode 26.6 still builds it.
 - The iOS Simulator that comes with that Xcode, or an iPhone or iPad with iOS 17 or later.
 - To run on your own phone, your Apple ID signed in to Xcode. A free Apple ID is enough. The Simulator does not need an Apple ID.
 
-Xcode 27.1 is the version that adds iPhone Duo's hinge tools. You do not need it to build or run this app. See [iPhone, iPad, and a foldable iPhone](#iphone-ipad-and-a-foldable-iphone) below.
+Xcode 27.2 includes iPhone Duo's hinge tools and an iPhone Duo simulator. You do not need them to build or run this app on an earlier iPhone. See [iPhone, iPad, and a foldable iPhone](#iphone-ipad-and-a-foldable-iphone) below.
 
 ## Open the project
 
@@ -59,16 +59,16 @@ This is one app for every iPhone size and for iPad. It does not assume a particu
 
 - A phone-sized window puts the picture on top and the faces underneath.
 - A wide window, such as an iPad turned sideways, puts the other shots and the face scores beside the picture. A tall window, such as an iPad held upright, stacks them so the picture keeps the full width.
-- An open foldable screen is nearly square. That shape uses the same two panes: the photo on one side, and the face list with each candidate on the other. A partly open hinge still keeps those panes off the fold when the SDK can report it.
+- An open foldable screen uses two panes: the photo on one side, and the face list with each candidate on the other. A nearly square window does this from its size alone. iPhone Duo's inner screen is a little taller than square, so the app also uses two panes when the hinge reports fully open. A partly open hinge still keeps those panes off the fold.
 - A short window, such as a phone on its side, keeps the picture large and the faces in a strip underneath.
 - A narrow iPad Split View stacks them, the same way a phone does.
 - Rotating or resizing keeps the photo, the scores, and the faces you picked.
 
-iPhone Duo can also report the hinge while the phone is partly open, so the picture and the scores stay on opposite sides of the fold. A book-like fold puts them side by side. A laptop-like fold puts the picture above and the scores below. That report comes from SwiftUI's reserved-region tools, which are part of the iOS 27.1 SDK and are not in the iOS 26.5 SDK that ships with Xcode 26.6.
+iPhone Duo can also report the hinge while the phone is partly open, so the picture and the scores stay on opposite sides of the fold. A book-like fold puts them side by side. A laptop-like fold puts the picture above and the scores below. That report comes from SwiftUI's reserved-region tools, which are part of the iOS 27.1 SDK. The iOS 26.5 SDK that ships with Xcode 26.6 does not have them. Xcode 27.2 does, and it includes an iPhone Duo simulator. Fully open, there is no fold gap; the hinge status is what switches the inner screen to two panes. The app uses the whole window it is given. There is no separate "this is a foldable" switch in the app, and it does not guess from a list of device names.
 
-The project still contains that hinge layout. While building, it looks in the SDK for the reserved-region method. With Xcode 26.6 the method is absent, so the app uses the window size and the size class, which is the same choice it makes when a foldable phone is fully open or fully closed. When you build with an SDK that includes the method, the partly-open hinge is used, and only on iOS 27.1 or later. There is no separate "this is a foldable" switch, and the app does not guess from a list of device names.
+The project still contains that hinge layout. While building, it looks in the SDK for the reserved-region method. With Xcode 26.6 the method is absent, so the app uses the window size and the size class. When you build with Xcode 27.2, the partly-open hinge is used, and only on iOS 27.1 or later.
 
-You can try the phone and iPad shapes in the Simulator from Product, then Destination. A partly-open iPhone Duo hinge needs the iOS 27.1 SDK and its simulator, which this Mac's Xcode 26.6 does not include.
+You can try the phone, iPad, and iPhone Duo shapes in the Simulator from Product, then Destination.
 
 ## Run the tests
 

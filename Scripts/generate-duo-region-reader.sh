@@ -33,7 +33,7 @@ import SwiftUI
 enum DuoRegionReader {
     static func division(in proxy: GeometryProxy) -> DivisionBox? {
         guard #available(iOS 27.1, *) else { return nil }
-        guard let region = proxy.reservedRegions(kind: .division).first else { return nil }
+        guard let region = proxy.reservedRegions(kind: .division).first(where: \.isActive) else { return nil }
         let frame = region.frame
         guard frame.width > 0.5, frame.height > 0.5 else { return nil }
         return DivisionBox(

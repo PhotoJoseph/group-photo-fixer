@@ -4,6 +4,7 @@ struct ReviewView: View {
     @Bindable var session: SessionModel
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var confirmBack = false
+    @State private var innerScreenOpen = false
 
     var body: some View {
         NavigationStack {
@@ -12,7 +13,8 @@ struct ReviewView: View {
                     width: Double(proxy.size.width),
                     height: Double(proxy.size.height),
                     horizontalRegular: horizontalSizeClass == .regular,
-                    division: DuoRegions.division(in: proxy)
+                    division: DuoRegions.division(in: proxy),
+                    innerScreenOpen: innerScreenOpen
                 )
                 let showsFullDetail = frames.panel.height >= 220.0
 
@@ -58,6 +60,7 @@ struct ReviewView: View {
                     }
                 }
             }
+            .modifier(InnerScreenReader(isOpen: $innerScreenOpen))
             .confirmationDialog("Leave this photo?", isPresented: $confirmBack, titleVisibility: .visible) {
                 Button("Leave", role: .destructive) { session.backToPicker() }
                 Button("Stay", role: .cancel) {}
