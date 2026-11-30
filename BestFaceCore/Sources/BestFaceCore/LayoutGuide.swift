@@ -54,7 +54,12 @@ enum LayoutGuide {
         let shorter = min(width, height)
         let longer = max(width, height)
         let nearSquare = shorter > 1 && longer / shorter <= 1.25
-        let openFoldable = nearSquare && shorter >= sideBySideMinHeight && longer >= 680
+        // Only a compact window uses the near-square shortcut. A 13-inch iPad
+        // held upright has a regular width, and the space under the navigation
+        // bar is about 1032 by 1216 points, which is nearly square too. That
+        // iPad stays stacked so the photo keeps the full width. iPhone Duo's
+        // open inner screen is passed in separately, from the hinge.
+        let openFoldable = nearSquare && !horizontalRegular && shorter >= sideBySideMinHeight && longer >= 680
         let openInnerScreen = innerScreenOpen && shorter >= sideBySideMinHeight && longer >= 680
         let notATallPage = height <= width * 1.15
         let sideBySide = openFoldable || openInnerScreen || (notATallPage && (

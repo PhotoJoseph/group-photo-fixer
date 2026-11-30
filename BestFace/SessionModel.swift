@@ -184,6 +184,31 @@ final class SessionModel {
 
     /// Clears the selection and any blended picture, and returns to an empty Pick screen.
     /// Asks first only when the blended picture has not been saved.
+    #if DEBUG
+    /// Debug builds only. If Documents/samples holds two or more photos, open
+    /// them and make the picture. A normal launch with an empty folder does nothing.
+    func openSamplesFromDocuments() {
+        guard drafts.isEmpty, step == .pick, !isWorking else { return }
+        let folder = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("samples")
+        guard let urls = try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil) else { return }
+        let images = urls.filter {
+            ["heic", "jpeg", "jpg", "png"].contains($0.pathExtension.lowercased())
+        }.sorted { $0.lastPathComponent < $1.lastPathComponent }
+        guard images.count >= 2 else { return }
+        drafts = images.compactMap { url in
+            guard let data = try? Data(contentsOf: url),
+                  let thumb = ImageCoding.image(data: data, maxPixel: 400),
+                  let thumbJPEG = ImageCoding.thumbnailJPEG(thumb, maxPixel: 400, quality: 0.8) else {
+                return nil
+            }
+            return PhotoDraft(id: url.lastPathComponent, thumbnailJPEG: thumbJPEG, imageData: data)
+        }
+        guard drafts.count >= 2 else { return }
+        makePhoto()
+    }
+    #endif
+
     func requestStartOver() {
         guard canStartOver else { return }
         if hasUnsavedWork {

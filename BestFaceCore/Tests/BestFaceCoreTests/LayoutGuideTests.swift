@@ -58,6 +58,13 @@ final class LayoutGuideTests: XCTestCase {
         XCTAssertFalse(open.photo.intersects(open.panel))
     }
 
+    func testAPortraitIPadContentAreaStaysStacked() {
+        // 13-inch iPad, portrait, under the navigation bar and the home indicator.
+        let frames = LayoutGuide.frames(width: 1032, height: 1216, horizontalRegular: true, division: nil)
+        XCTAssertFalse(frames.sideBySide)
+        XCTAssertEqual(frames.photo.width, 1032, accuracy: 0.001)
+    }
+
     func testAPortraitIPadStacksSoThePhotoStaysWide() {
         let frames = LayoutGuide.frames(width: 820, height: 1180, horizontalRegular: true, division: nil)
         XCTAssertFalse(frames.sideBySide)

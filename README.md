@@ -59,7 +59,7 @@ This is one app for every iPhone size and for iPad. It does not assume a particu
 
 - A phone-sized window puts the picture on top and the faces underneath.
 - A wide window, such as an iPad turned sideways, puts the other shots and the face scores beside the picture. A tall window, such as an iPad held upright, stacks them so the picture keeps the full width.
-- An open foldable screen uses two panes: the photo on one side, and the face list with each candidate on the other. A nearly square window does this from its size alone. iPhone Duo's inner screen is a little taller than square, so the app also uses two panes when the hinge reports fully open. A partly open hinge still keeps those panes off the fold.
+- An open foldable screen uses two panes: the photo on one side, and the face list with each candidate on the other. A compact, nearly square window does this from its size alone. iPhone Duo's inner screen is a little taller than square, so the app also uses two panes when the hinge reports fully open. A partly open hinge still keeps those panes off the fold. An iPad held upright stays stacked, even though the space under the title bar is nearly square, so the photo keeps the full width.
 - A short window, such as a phone on its side, keeps the picture large and the faces in a strip underneath.
 - A narrow iPad Split View stacks them, the same way a phone does.
 - Rotating or resizing keeps the photo, the scores, and the faces you picked.

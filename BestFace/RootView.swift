@@ -27,6 +27,11 @@ struct RootView: View {
         }
         .animation(.easeInOut(duration: 0.2), value: session.isWorking)
         .animation(.easeInOut(duration: 0.25), value: session.step)
+        .onAppear {
+            #if DEBUG
+            session.openSamplesFromDocuments()
+            #endif
+        }
         .alert(
             session.notice?.title ?? "",
             isPresented: Binding(
