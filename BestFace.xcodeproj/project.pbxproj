@@ -34,6 +34,7 @@
 		D74649DE5A82C023E2DDDD1D /* FaceMatcherTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B8DAD8054BC73252FE61A2B /* FaceMatcherTests.swift */; };
 		204724E1E649665C39A5E449 /* LayoutGuideTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 80024C31C3940504EA823BA7 /* LayoutGuideTests.swift */; };
 		A1F4CE001122334455667704 /* FaceAlignmentTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1F4CE001122334455667703 /* FaceAlignmentTests.swift */; };
+		C4B21F22A31D5E6F7B8C9D0E /* OrientationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3A10E11F20C4D5E6A7B8C9D /* OrientationTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -75,6 +76,7 @@
 		7B8DAD8054BC73252FE61A2B /* FaceMatcherTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FaceMatcherTests.swift; sourceTree = "<group>"; };
 		80024C31C3940504EA823BA7 /* LayoutGuideTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LayoutGuideTests.swift; sourceTree = "<group>"; };
 		A1F4CE001122334455667703 /* FaceAlignmentTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FaceAlignmentTests.swift; sourceTree = "<group>"; };
+		B3A10E11F20C4D5E6A7B8C9D /* OrientationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OrientationTests.swift; sourceTree = "<group>"; };
 		E5E2F704E8A3F31701361624 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -126,6 +128,7 @@
 				7B8DAD8054BC73252FE61A2B /* FaceMatcherTests.swift */,
 				80024C31C3940504EA823BA7 /* LayoutGuideTests.swift */,
 				A1F4CE001122334455667703 /* FaceAlignmentTests.swift */,
+				B3A10E11F20C4D5E6A7B8C9D /* OrientationTests.swift */,
 			);
 			path = BestFaceCoreTests;
 			sourceTree = "<group>";
@@ -351,6 +354,7 @@
 				D74649DE5A82C023E2DDDD1D /* FaceMatcherTests.swift in Sources */,
 				204724E1E649665C39A5E449 /* LayoutGuideTests.swift in Sources */,
 				A1F4CE001122334455667704 /* FaceAlignmentTests.swift in Sources */,
+				C4B21F22A31D5E6F7B8C9D0E /* OrientationTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

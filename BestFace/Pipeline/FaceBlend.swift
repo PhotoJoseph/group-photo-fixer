@@ -587,9 +587,10 @@ private struct PixelBuffer {
                 space: CGColorSpaceCreateDeviceRGB(),
                 bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
             ) else { return false }
-            // Row 0 of the buffer is the top of the photo. Vision pixels grow upward.
-            context.translateBy(x: 0, y: CGFloat(height))
-            context.scaleBy(x: 1, y: -1)
+            // Row 0 of the buffer is the top of the photo, matching ImageCoding.
+            // The bitmap context already draws a CGImage that way. Flipping the
+            // context turns the base photo over while the face writes, which use
+            // upright coordinates, stay right side up.
             context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
             return true
         }
@@ -689,8 +690,6 @@ private struct PixelBuffer {
                 bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
             ) else { return nil }
             context.interpolationQuality = .medium
-            context.translateBy(x: 0, y: CGFloat(outHeight))
-            context.scaleBy(x: 1, y: -1)
             context.draw(image, in: CGRect(x: 0, y: 0, width: outWidth, height: outHeight))
             return context.makeImage()
         }

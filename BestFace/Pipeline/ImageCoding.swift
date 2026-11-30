@@ -17,9 +17,11 @@ enum ImageCoding {
         return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
     }
 
+    /// Same upright pixels as `image(data:maxPixel:)`. Saved results are already
+    /// upright, and a camera file that still carries a rotation tag is turned
+    /// the same way here, so Vision, the blend, and the preview never disagree.
     static func image(fromJPEG data: Data) -> CGImage? {
-        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
-        return CGImageSourceCreateImageAtIndex(source, 0, nil)
+        image(data: data, maxPixel: 16_384)
     }
 
     static func jpegData(_ image: CGImage, quality: Double) -> Data? {
@@ -30,8 +32,12 @@ enum ImageCoding {
             1,
             nil
         ) else { return nil }
-        let options = [kCGImageDestinationLossyCompressionQuality: quality] as CFDictionary
-        CGImageDestinationAddImage(destination, image, options)
+        // Pixels are already upright. Say so, so a viewer does not rotate them again.
+        let options: [CFString: Any] = [
+            kCGImageDestinationLossyCompressionQuality: quality,
+            kCGImagePropertyOrientation: CGImagePropertyOrientation.up.rawValue
+        ]
+        CGImageDestinationAddImage(destination, image, options as CFDictionary)
         guard CGImageDestinationFinalize(destination) else { return nil }
         return data as Data
     }
