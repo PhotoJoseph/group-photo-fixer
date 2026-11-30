@@ -248,9 +248,9 @@ enum FaceBlend {
         let meanL = samples.reduce(0.0) { $0 + $1.0 } / count
         let meanA = samples.reduce(0.0) { $0 + $1.1 } / count
         let meanB = samples.reduce(0.0) { $0 + $1.2 } / count
-        func deviation(_ value: (Double, Double, Double) -> Double, mean: Double) -> Double {
+        func deviation(_ pick: ((Double, Double, Double)) -> Double, mean: Double) -> Double {
             let variance = samples.reduce(0.0) { sum, sample in
-                let delta = value(sample) - mean
+                let delta = pick(sample) - mean
                 return sum + delta * delta
             } / count
             return max(1, variance.squareRoot())
@@ -524,14 +524,14 @@ enum FaceBlend {
     }
 
     private static func pixelBounds(of points: [Point2D], insetBy inset: Double, image: PixelBuffer) -> Rect2D? {
-        guard let minX = points.map(\.x).min(), let maxX = points.map(\.x).max(),
-              let minY = points.map(\.y).min(), let maxY = points.map(\.y).max() else { return nil }
-        let rect = Rect2D(x: minX + inset, y: minY + inset, width: (maxX - minX) - inset * 2, height: (maxY - minY) - inset * 2)
-        let minX = min(max(0, rect.x), Double(max(image.width - 1, 0)))
-        let minY = min(max(0, rect.y), Double(max(image.height - 1, 0)))
-        let maxX = min(max(minX + 1, rect.maxX), Double(image.width))
-        let maxY = min(max(minY + 1, rect.maxY), Double(image.height))
-        return Rect2D(x: minX, y: minY, width: maxX - minX, height: maxY - minY)
+        guard let lowX = points.map(\.x).min(), let highX = points.map(\.x).max(),
+              let lowY = points.map(\.y).min(), let highY = points.map(\.y).max() else { return nil }
+        let rect = Rect2D(x: lowX + inset, y: lowY + inset, width: (highX - lowX) - inset * 2, height: (highY - lowY) - inset * 2)
+        let clampedX = min(max(0, rect.x), Double(max(image.width - 1, 0)))
+        let clampedY = min(max(0, rect.y), Double(max(image.height - 1, 0)))
+        let clampedMaxX = min(max(clampedX + 1, rect.maxX), Double(image.width))
+        let clampedMaxY = min(max(clampedY + 1, rect.maxY), Double(image.height))
+        return Rect2D(x: clampedX, y: clampedY, width: clampedMaxX - clampedX, height: clampedMaxY - clampedY)
     }
 
     private static func rectInside(_ rect: Rect2D, image: CGImage) -> Rect2D {
@@ -661,7 +661,8 @@ private struct PixelBuffer {
             width: width,
             height: height,
             bitsPerComponent: 8,
-            bitsPerRow: width * 4,
+            bitsPerPixel: 32,
+            bytesPerRow: width * 4,
             space: CGColorSpaceCreateDeviceRGB(),
             bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
             provider: provider,

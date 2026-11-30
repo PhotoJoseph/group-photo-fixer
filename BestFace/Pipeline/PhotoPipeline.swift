@@ -269,7 +269,7 @@ enum PhotoPipeline {
         baseImage: CGImage
     ) -> PreparedSwap {
         let pair = donor.landmarks.correspondence(with: baseFace.landmarks)
-        let fitted = FaceAlignmentMath.align(from: pair.source, to: pair.destination)
+        let fitted = FaceAlignmentMath.align(source: pair.source, destination: pair.destination)
         let homography: Homography2D
         let mesh: [MeshTriangle]
         let residual: Double
