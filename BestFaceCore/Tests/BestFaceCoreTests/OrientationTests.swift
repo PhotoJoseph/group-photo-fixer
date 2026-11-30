@@ -1,3 +1,4 @@
+#if !SWIFT_PACKAGE
 import CoreGraphics
 import ImageIO
 import UniformTypeIdentifiers
@@ -179,3 +180,4 @@ final class OrientationTests: XCTestCase {
         XCTAssertLessThan(abs(actual.2 - expected.2), 18, "\(label) blue \(actual) vs \(expected)")
     }
 }
+#endif
