@@ -1,0 +1,601 @@
+import SwiftUI
+import UIKit
+
+struct PhotoStageView: View {
+    @Bindable var session: SessionModel
+    /// Points at the top of the photo covered by the floating buttons.
+    var topClearance: CGFloat = 0
+    /// When the photo is tall, the score note sits on it instead of in the panel.
+    var noteOnPhoto = false
+    /// The face bar floats on the photo. A side column hosts it instead.
+    var floatPicker = true
+    @State private var holdingOriginal = false
+
+    /// One row of 72pt shots, floating on the picture. The zoom keeps the face above it.
+    private let pickerClearance: CGFloat = 108
+
+    var body: some View {
+        let showOriginal = holdingOriginal || session.showingOriginal
+        let chrome = !session.photoChromeHidden
+        let showPicker = floatPicker && chrome && session.selectedPersonID != nil
+        GeometryReader { geo in
+            let image = (showOriginal ? session.baseImage : session.resultImage) ?? session.resultImage
+            ZStack(alignment: .bottom) {
+                Color.black
+                if let image {
+                    ZoomablePhoto(
+                        image: image,
+                        topInset: chrome ? topClearance : 0,
+                        bottomInset: showPicker ? pickerClearance : 0,
+                        faces: faceMarks,
+                        focusID: session.selectedPersonID,
+                        focus: session.selectedPerson?.hotspot,
+                        onTap: { point in
+                            handleTap(at: point)
+                        },
+                        onPeek: { holding in
+                            holdingOriginal = holding
+                        }
+                    )
+                    .accessibilityLabel(showOriginal ? "Original photo" : "Blended photo")
+                }
+            }
+            .overlay(alignment: .bottom) {
+                if showPicker {
+                    FacePickerBar(session: session)
+                        .padding(.horizontal, 12)
+                        .padding(.bottom, 8)
+                }
+            }
+            .overlay(alignment: .bottom) {
+                if noteOnPhoto && chrome && session.showsScoreInfo {
+                    scoreNote
+                        .padding(.horizontal, 16)
+                        .padding(.bottom, (showPicker ? pickerClearance : 8) + 8)
+                }
+            }
+            .frame(width: geo.size.width, height: geo.size.height)
+        }
+        .background(Color.black)
+    }
+
+    private var scoreNote: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("The score is the weaker of the smile and the eyes. A shut eye keeps a face from winning. A smile that only narrows the eyes does not.")
+            if let note = session.note {
+                Text(note)
+            }
+        }
+        .font(.subheadline)
+        .foregroundStyle(.primary)
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(16)
+        .frame(maxWidth: 340, alignment: .leading)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .onTapGesture { session.showsScoreInfo = false }
+    }
+
+    private var faceMarks: [ZoomablePhoto.FaceMark] {
+        session.people.enumerated().map { index, person in
+            ZoomablePhoto.FaceMark(id: person.id, number: index + 1, hotspot: person.hotspot)
+        }
+    }
+
+    private func handleTap(at contentPoint: CGPoint) {
+        if let personID = faceID(at: contentPoint) {
+            session.selectPerson(personID)
+            return
+        }
+        session.tapAwayFromFaces()
+    }
+
+    /// `contentPoint` is on the fitted photo, the same space as the face boxes.
+    private func faceID(at contentPoint: CGPoint) -> Int? {
+        var best: (id: Int, area: Double)?
+        for mark in faceMarks {
+            let rect = LayoutGuide.faceContentRect(
+                normalizedTopLeft: mark.hotspot,
+                fitWidth: 1,
+                fitHeight: 1
+            )
+            // Hit testing uses the normalized box; the scroll view converts the tap
+            // into that same 0...1 photo space.
+            let box = CGRect(x: rect.x, y: rect.y, width: rect.width, height: rect.height)
+            guard box.contains(contentPoint) else { continue }
+            let area = rect.width * rect.height
+            if best == nil || area < best!.area {
+                best = (mark.id, area)
+            }
+        }
+        return best?.id
+    }
+
+}
+
+/// One row of this person's shots. It floats on the photo in a glass capsule,
+/// or sits at the top of the side column. The 72pt pictures stay that size.
+struct FacePickerBar: View {
+    @Bindable var session: SessionModel
+
+    var body: some View {
+        if let person = session.selectedPerson {
+            let number = session.displayNumber(for: person.id)
+            HStack(spacing: 6) {
+                Button {
+                    session.stepSelection(by: -1)
+                } label: {
+                    Image(systemName: "chevron.left")
+                        .frame(width: 36, height: 32)
+                }
+                .accessibilityLabel("Previous face")
+                .disabled(session.people.count < 2)
+
+                Text("Face \(number)")
+                    .font(.headline)
+                    .lineLimit(1)
+                    .fixedSize()
+
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(person.versions) { version in
+                            versionButton(version, personID: person.id)
+                        }
+                    }
+                }
+                .frame(minWidth: 72, maxWidth: 360)
+
+                Button {
+                    session.stepSelection(by: 1)
+                } label: {
+                    Image(systemName: "chevron.right")
+                        .frame(width: 36, height: 32)
+                }
+                .accessibilityLabel("Next face")
+                .disabled(session.people.count < 2)
+
+                Button("Done") { session.selectedPersonID = nil }
+                    .fixedSize()
+            }
+            .buttonStyle(.plain)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 6)
+            .nativeGlassCapsule()
+        }
+    }
+
+    private func versionButton(_ version: FaceVersion, personID: Int) -> some View {
+        let selected = session.choices[personID] == version.shotIndex
+        let isBest = session.automaticChoices[personID] == version.shotIndex
+        return Button {
+            session.choose(personID: personID, shotIndex: version.shotIndex)
+        } label: {
+            VStack(spacing: 2) {
+                faceThumbnail(version.thumbnailJPEG, side: 72, selected: selected)
+                Text(version.canUse ? (isBest ? "Best" : "Shot \(version.shotIndex + 1)") : "Poor match")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            .frame(minWidth: 76)
+            .opacity(version.canUse ? 1 : 0.4)
+        }
+        .disabled(!version.canUse || session.isUpdating)
+        .accessibilityLabel("Shot \(version.shotIndex + 1)")
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+/// Photos-style pinch and pan. Face boxes are drawn in screen space, above the
+/// zoomed photo, so the stroke and the number stay sharp at any zoom.
+private struct ZoomablePhoto: UIViewRepresentable {
+    struct FaceMark: Equatable {
+        var id: Int
+        var number: Int
+        var hotspot: Rect2D
+    }
+
+    var image: UIImage
+    var topInset: CGFloat
+    var bottomInset: CGFloat
+    var faces: [FaceMark]
+    var focusID: Int?
+    var focus: Rect2D?
+    var onTap: (CGPoint) -> Void
+    var onPeek: (Bool) -> Void
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator()
+    }
+
+    func makeUIView(context: Context) -> ZoomScrollView {
+        let view = ZoomScrollView()
+        view.onTap = onTap
+        view.onPeek = onPeek
+        return view
+    }
+
+    func updateUIView(_ view: ZoomScrollView, context: Context) {
+        view.onTap = onTap
+        view.onPeek = onPeek
+        view.topInset = topInset
+        view.bottomInset = bottomInset
+        view.faces = faces
+        let imageChanged = view.imageView.image !== image
+        if imageChanged {
+            view.imageView.image = image
+        }
+        let focusChanged = context.coordinator.focusID != focusID
+            || context.coordinator.topInset != topInset
+            || context.coordinator.bottomInset != bottomInset
+        context.coordinator.focusID = focusID
+        context.coordinator.topInset = topInset
+        context.coordinator.bottomInset = bottomInset
+        view.focusRect = focus
+        // A new photo has to be fitted again. Leaving the old zoom scale
+        // shrinks the next picture to a thumbnail in the middle of the screen.
+        view.relayout(resetZoom: imageChanged)
+        if focusChanged || imageChanged {
+            if let focus {
+                view.zoomTo(normalized: focus, animated: context.coordinator.didFocus && !imageChanged)
+            } else if context.coordinator.didFocus || imageChanged {
+                view.clearFocus(animated: context.coordinator.didFocus && !imageChanged)
+            }
+            context.coordinator.didFocus = focus != nil
+        }
+    }
+
+    final class Coordinator {
+        var focusID: Int?
+        var topInset: CGFloat = -1
+        var bottomInset: CGFloat = -1
+        var didFocus = false
+    }
+}
+
+private final class ZoomScrollView: UIScrollView, UIScrollViewDelegate, UIGestureRecognizerDelegate {
+    let canvas = UIView()
+    let imageView = UIImageView()
+    let boxes = FaceBoxOverlay()
+    var onTap: ((CGPoint) -> Void)?
+    var onPeek: ((Bool) -> Void)?
+    var topInset: CGFloat = 0
+    var bottomInset: CGFloat = 0
+    var faces: [ZoomablePhoto.FaceMark] = []
+    var focusRect: Rect2D?
+    var fittedSize: CGSize = .zero
+    private var appliedFit: CGSize = .zero
+    private var suppressTap = false
+    private var centering = false
+    private var pendingFocus: (rect: Rect2D, animated: Bool)?
+    private var lastBounds: CGSize = .zero
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        delegate = self
+        minimumZoomScale = 1
+        maximumZoomScale = 8
+        bouncesZoom = true
+        bounces = true
+        alwaysBounceVertical = true
+        alwaysBounceHorizontal = true
+        showsVerticalScrollIndicator = false
+        showsHorizontalScrollIndicator = false
+        contentInsetAdjustmentBehavior = .never
+        backgroundColor = .black
+        delaysContentTouches = false
+        canvas.backgroundColor = .clear
+        boxes.backgroundColor = .clear
+        boxes.isUserInteractionEnabled = false
+        imageView.isUserInteractionEnabled = false
+        canvas.addSubview(imageView)
+        addSubview(canvas)
+        // Above the zooming canvas, so UIKit does not scale the stroke or the badge.
+        addSubview(boxes)
+
+        let doubleTap = UITapGestureRecognizer(target: self, action: #selector(doubleTapped))
+        doubleTap.numberOfTapsRequired = 2
+        addGestureRecognizer(doubleTap)
+
+        let single = UITapGestureRecognizer(target: self, action: #selector(singleTapped))
+        single.require(toFail: doubleTap)
+        addGestureRecognizer(single)
+
+        let hold = UILongPressGestureRecognizer(target: self, action: #selector(held))
+        hold.minimumPressDuration = 0.5
+        hold.allowableMovement = 30
+        hold.cancelsTouchesInView = false
+        hold.delegate = self
+        addGestureRecognizer(hold)
+    }
+
+    required init?(coder: NSCoder) {
+        nil
+    }
+
+    func gestureRecognizer(
+        _ gestureRecognizer: UIGestureRecognizer,
+        shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer
+    ) -> Bool {
+        gestureRecognizer is UILongPressGestureRecognizer || other is UILongPressGestureRecognizer
+    }
+
+    func relayout(resetZoom: Bool) {
+        guard let image = imageView.image, bounds.width > 1, bounds.height > 1 else { return }
+        // Fit the whole pane. The buttons and the face bar float on the picture,
+        // so they do not leave an empty band under it.
+        let available = bounds.size
+        let fit = fitted(image.size, in: available)
+        guard fit.width > 1, fit.height > 1 else { return }
+        let sizeChanged = abs(fit.width - appliedFit.width) > 0.5 || abs(fit.height - appliedFit.height) > 0.5
+        let boundsChanged = bounds.size != lastBounds
+        lastBounds = bounds.size
+        fittedSize = fit
+        if sizeChanged || resetZoom {
+            // Zoom back to 1 before resizing. Doing it afterwards lets the
+            // scroll view treat the new frame as already zoomed and shrink it.
+            setZoomScale(1, animated: false)
+            appliedFit = fit
+            canvas.transform = .identity
+            canvas.frame = CGRect(origin: .zero, size: fit)
+            imageView.frame = canvas.bounds
+            contentSize = fit
+            minimumZoomScale = 1
+            maximumZoomScale = 8
+            setZoomScale(1, animated: false)
+            if !resetZoom, let focusRect {
+                pendingFocus = (focusRect, false)
+            }
+        }
+        placeBoxes()
+        centerIfSmaller()
+        if boundsChanged, focusRect != nil, pendingFocus == nil {
+            pendingFocus = (focusRect!, false)
+        }
+    }
+
+    func zoomTo(normalized: Rect2D, animated: Bool) {
+        pendingFocus = (normalized, animated)
+        relayout(resetZoom: false)
+        applyPendingFocus()
+    }
+
+    func clearFocus(animated: Bool) {
+        pendingFocus = nil
+        focusRect = nil
+        setZoomScale(minimumZoomScale, animated: animated)
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        relayout(resetZoom: false)
+        applyPendingFocus()
+    }
+
+    private func applyPendingFocus() {
+        guard let pending = pendingFocus, fittedSize.width > 1, fittedSize.height > 1 else { return }
+        pendingFocus = nil
+        let content = LayoutGuide.faceContentRect(
+            normalizedTopLeft: pending.rect,
+            fitWidth: Double(fittedSize.width),
+            fitHeight: Double(fittedSize.height)
+        )
+        let rect = CGRect(
+            x: content.x,
+            y: content.y,
+            width: max(1, content.width),
+            height: max(1, content.height)
+        ).insetBy(dx: -content.width * 1.2, dy: -content.height * 1.45)
+        zoom(to: rect, animated: false)
+        // A face zoom that fills the screen crops the chin and goes soft.
+        if zoomScale > 3 {
+            setZoomScale(3, animated: false)
+        }
+        // Sit the whole head in the open band, under the buttons and above the face bar.
+        let faceCenterY = content.midY * zoomScale
+        let clearCenter = topInset + max(0, bounds.height - topInset - bottomInset) / 2
+        contentOffset.y = faceCenterY - clearCenter
+        if pending.animated {
+            // zoom(to:) already moved there; the offset above is the resting place.
+        }
+    }
+
+    private func placeBoxes() {
+        boxes.frame = bounds
+        bringSubviewToFront(boxes)
+        guard fittedSize.width > 1 else {
+            boxes.boxes = []
+            return
+        }
+        // Where the photo is actually drawn. Going through the window picks up
+        // the scroll view's inset, which a direct convert misses, so the boxes
+        // stay on the faces instead of in the band above the picture.
+        let imageFrame: CGRect
+        if let window {
+            let inWindow = imageView.convert(imageView.bounds, to: window)
+            imageFrame = convert(inWindow, from: window).offsetBy(dx: contentInset.left, dy: contentInset.top)
+        } else {
+            imageFrame = imageView.convert(imageView.bounds, to: self).offsetBy(dx: contentInset.left, dy: contentInset.top)
+        }
+        guard imageFrame.width > 1, imageFrame.height > 1 else {
+            boxes.boxes = []
+            return
+        }
+        boxes.boxes = faces.map { face in
+            let content = LayoutGuide.faceContentRect(
+                normalizedTopLeft: face.hotspot,
+                fitWidth: Double(fittedSize.width),
+                fitHeight: Double(fittedSize.height)
+            )
+            let rect = CGRect(
+                x: imageFrame.minX + content.x / fittedSize.width * imageFrame.width,
+                y: imageFrame.minY + content.y / fittedSize.height * imageFrame.height,
+                width: content.width / fittedSize.width * imageFrame.width,
+                height: content.height / fittedSize.height * imageFrame.height
+            )
+            return FaceBoxOverlay.Box(
+                rect: rect,
+                number: face.number,
+                selected: face.id == focusIdentity
+            )
+        }
+    }
+
+    private var focusIdentity: Int? {
+        focusRect == nil ? nil : faces.first { rectsMatch($0.hotspot, focusRect!) }?.id
+    }
+
+    private func rectsMatch(_ lhs: Rect2D, _ rhs: Rect2D) -> Bool {
+        abs(lhs.x - rhs.x) < 0.000_1 && abs(lhs.y - rhs.y) < 0.000_1
+            && abs(lhs.width - rhs.width) < 0.000_1 && abs(lhs.height - rhs.height) < 0.000_1
+    }
+
+    func viewForZooming(in scrollView: UIScrollView) -> UIView? {
+        canvas
+    }
+
+    func scrollViewDidZoom(_ scrollView: UIScrollView) {
+        placeBoxes()
+        centerIfSmaller()
+    }
+
+    func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        placeBoxes()
+    }
+
+    func centerIfSmaller() {
+        guard !centering, zoomScale >= minimumZoomScale - 0.01 else { return }
+        centering = true
+        defer { centering = false }
+        let spareW = max(0, (bounds.width - contentSize.width) / 2)
+        // Sit the picture on the control band. Spare space stays above it,
+        // behind the glass buttons, not as a gap under the photo.
+        let spareH = max(0, bounds.height - contentSize.height)
+        let inset = UIEdgeInsets(top: spareH, left: spareW, bottom: 0, right: spareW)
+        if inset != contentInset {
+            contentInset = inset
+        }
+        if contentSize.height < bounds.height - 1 || contentSize.width < bounds.width - 1 {
+            let pinned = CGPoint(x: -inset.left, y: -inset.top)
+            if abs(contentOffset.x - pinned.x) > 0.5 || abs(contentOffset.y - pinned.y) > 0.5 {
+                contentOffset = pinned
+            }
+        }
+        placeBoxes()
+        DispatchQueue.main.async { [weak self] in
+            self?.placeBoxes()
+        }
+    }
+
+    @objc private func doubleTapped(_ recognizer: UITapGestureRecognizer) {
+        if zoomScale > minimumZoomScale * 1.05 {
+            setZoomScale(minimumZoomScale, animated: true)
+            return
+        }
+        let point = recognizer.location(in: canvas)
+        let scale = min(maximumZoomScale, 2.5)
+        let width = bounds.width / scale
+        let height = max(1, (bounds.height - topInset - bottomInset) / scale)
+        zoom(to: CGRect(x: point.x - width / 2, y: point.y - height / 2, width: width, height: height), animated: true)
+    }
+
+    @objc private func singleTapped(_ recognizer: UITapGestureRecognizer) {
+        guard !suppressTap else { return }
+        let point = recognizer.location(in: canvas)
+        guard fittedSize.width > 1, fittedSize.height > 1 else { return }
+        onTap?(CGPoint(x: point.x / fittedSize.width, y: point.y / fittedSize.height))
+    }
+
+    @objc private func held(_ recognizer: UILongPressGestureRecognizer) {
+        switch recognizer.state {
+        case .began:
+            suppressTap = true
+            onPeek?(true)
+        case .ended, .cancelled, .failed:
+            onPeek?(false)
+            DispatchQueue.main.async { [weak self] in
+                self?.suppressTap = false
+            }
+        default:
+            break
+        }
+    }
+
+    private func fitted(_ image: CGSize, in bounds: CGSize) -> CGSize {
+        guard image.width > 0, image.height > 0, bounds.width > 0, bounds.height > 0 else { return .zero }
+        let scale = min(bounds.width / image.width, bounds.height / image.height)
+        return CGSize(width: image.width * scale, height: image.height * scale)
+    }
+}
+
+private final class FaceBoxOverlay: UIView {
+    struct Box {
+        var rect: CGRect
+        var number: Int
+        var selected: Bool
+    }
+
+    var boxes: [Box] = [] {
+        didSet { setNeedsDisplay() }
+    }
+
+    override func draw(_ rect: CGRect) {
+        let badge: CGFloat = 22
+        let centers = badgeCenters(badge: badge)
+        for (box, center) in zip(boxes, centers) {
+            let color = box.selected ? UIColor.tintColor : UIColor.white
+            let path = UIBezierPath(roundedRect: box.rect, cornerRadius: 10)
+            color.setStroke()
+            path.lineWidth = box.selected ? 2.5 : 2
+            path.stroke()
+
+            let badgeRect = CGRect(x: center.x - badge / 2, y: center.y - badge / 2, width: badge, height: badge)
+            UIColor.black.withAlphaComponent(0.82).setFill()
+            UIBezierPath(ovalIn: badgeRect).fill()
+            let text = "\(box.number)" as NSString
+            let style = NSMutableParagraphStyle()
+            style.alignment = .center
+            let font = UIFont.systemFont(ofSize: 12, weight: .bold)
+            let textRect = badgeRect.offsetBy(dx: 0, dy: (badge - font.lineHeight) / 2)
+            text.draw(
+                in: textRect,
+                withAttributes: [
+                    .font: font,
+                    .foregroundColor: UIColor.white,
+                    .paragraphStyle: style
+                ]
+            )
+        }
+    }
+
+    /// Small badges sit just above the box. Neighbors slide apart so a number
+    /// never lands on the next face.
+    private func badgeCenters(badge: CGFloat) -> [CGPoint] {
+        var centers = boxes.map { box in
+            CGPoint(x: box.rect.midX, y: box.rect.minY - badge * 0.65)
+        }
+        for _ in 0..<10 {
+            for i in centers.indices {
+                for j in centers.indices where j > i {
+                    let dx = centers[j].x - centers[i].x
+                    let dy = centers[j].y - centers[i].y
+                    guard abs(dx) < badge + 4, abs(dy) < badge else { continue }
+                    let push = ((badge + 4) - abs(dx)) / 2 + 1
+                    if dx >= 0 {
+                        centers[i].x -= push
+                        centers[j].x += push
+                    } else {
+                        centers[i].x += push
+                        centers[j].x -= push
+                    }
+                }
+            }
+        }
+        for index in centers.indices {
+            if centers[index].y < badge / 2 {
+                centers[index].y = boxes[index].rect.minY + badge * 0.7
+                centers[index].x = boxes[index].rect.maxX + badge * 0.6
+            }
+        }
+        return centers
+    }
+}

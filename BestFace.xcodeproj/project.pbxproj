@@ -1,0 +1,604 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		CF5B3B95B56F1D1029B803A5 /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3EFCC346EE677FCEA5AE396A /* RootView.swift */; };
+		7E10379F2A957DDA0C49CFAA /* SessionModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = C842A7A5B2BBD5C83CA9C4A9 /* SessionModel.swift */; };
+		82ED33FEA43B3E37A2499357 /* DuoRegions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 46B88F49ED0A171DE40CB3AB /* DuoRegions.swift */; };
+		C4E8A19B2D7F4601A8B3C5D0 /* DuoRegionReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7D91E2A4C6F4803E5A1B9C2 /* DuoRegionReader.swift */; };
+		E1A2B3C4D5E6F708192A3B01 /* BuildStamp.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1A2B3C4D5E6F708192A3B02 /* BuildStamp.swift */; };
+		7D067135B318AFDE27BC32D2 /* ImageCoding.swift in Sources */ = {isa = PBXBuildFile; fileRef = F658868C1DAB053C43D008F3 /* ImageCoding.swift */; };
+		E22A76AF2375178AB2D4C5A7 /* FaceReading.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1EDFE744CD1A9AC312A2D3D8 /* FaceReading.swift */; };
+		493B32A7FA63F1041D6C8857 /* ImageAlignment.swift in Sources */ = {isa = PBXBuildFile; fileRef = 73F52900FA5D288B2961E00A /* ImageAlignment.swift */; };
+		90D96CC0E200372E93EC98C3 /* FaceCompositor.swift in Sources */ = {isa = PBXBuildFile; fileRef = A096FEE7937AF49E4465D060 /* FaceCompositor.swift */; };
+		C79E67A8E924DEE90BAE731C /* PhotoPipeline.swift in Sources */ = {isa = PBXBuildFile; fileRef = C9BFB225F481702806A5F7DC /* PhotoPipeline.swift */; };
+		B2E7D4A19C3F4E2081A6B5C4 /* FaceBlend.swift in Sources */ = {isa = PBXBuildFile; fileRef = C3F8E5B20D4A5F3192B7C6D5 /* FaceBlend.swift */; };
+		ACF39961F80CE9ED5D8B0A85 /* PickPhotosView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 52F34D3B67ECD7E2ADA69F22 /* PickPhotosView.swift */; };
+		09B351FD9C80CAAC43CDBBC7 /* ReviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1380616DEEB64FB49B6CE5AC /* ReviewView.swift */; };
+		D2D2A06FBF56F8F14C81D89E /* PhotoStageView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B485F908EB31D72777D17DA4 /* PhotoStageView.swift */; };
+		E0F9690D838E31B0D783641B /* FacePanelView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4E7A53BF253A05C77270C5C4 /* FacePanelView.swift */; };
+		95986C243E2F9070EB2CDA63 /* Point2D.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9F879036B151645861E28920 /* Point2D.swift */; };
+		339021E24F4D15450461F75A /* FaceScoring.swift in Sources */ = {isa = PBXBuildFile; fileRef = 697BFD004B4149B5E7653CCB /* FaceScoring.swift */; };
+		312CE8F8CC3C9B156378004E /* LandmarkGeometry.swift in Sources */ = {isa = PBXBuildFile; fileRef = 45FE01B272503026256BFE16 /* LandmarkGeometry.swift */; };
+		801752441C3CCDF44A33EF83 /* BestBaseSelector.swift in Sources */ = {isa = PBXBuildFile; fileRef = 324C32D74B25A36D6E7AE6FC /* BestBaseSelector.swift */; };
+		23F90EB94B8DA24B33585714 /* FaceMatcher.swift in Sources */ = {isa = PBXBuildFile; fileRef = C8710D0271E7D8D2A0891F37 /* FaceMatcher.swift */; };
+		BDC20A97D7F96B2F46ED34CC /* LayoutGuide.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3278F8D872166E53CFDD95E0 /* LayoutGuide.swift */; };
+		A1F4CE001122334455667702 /* FaceAlignment.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1F4CE001122334455667701 /* FaceAlignment.swift */; };
+		ECA1039D77BAAC7A9E5DA77B /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = E5E2F704E8A3F31701361624 /* Assets.xcassets */; };
+		AA2A2C30089E44FFEF55DCC2 /* FaceScoringTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6CA54E5A52CD930B63183BDA /* FaceScoringTests.swift */; };
+		C7EC68AC5C72EDCAAA08EE6B /* BestBaseSelectorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F55E4D76EF2A16767C40470 /* BestBaseSelectorTests.swift */; };
+		D74649DE5A82C023E2DDDD1D /* FaceMatcherTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B8DAD8054BC73252FE61A2B /* FaceMatcherTests.swift */; };
+		204724E1E649665C39A5E449 /* LayoutGuideTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 80024C31C3940504EA823BA7 /* LayoutGuideTests.swift */; };
+		A1F4CE001122334455667704 /* FaceAlignmentTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1F4CE001122334455667703 /* FaceAlignmentTests.swift */; };
+		C4B21F22A31D5E6F7B8C9D0E /* OrientationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3A10E11F20C4D5E6A7B8C9D /* OrientationTests.swift */; };
+		D4E5F60718293A4B5C6D7E8F /* SessionBatchTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5F60718293A4B5C6D7E8F90 /* SessionBatchTests.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		D799BAE6088A90139B415FCC /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 98F54143AB4E86B28C3AFEE0 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 29C7B681C8D62CBAC94D51C0;
+			remoteInfo = BestFace;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
+		B6CDB6E5D160E013280D3C68 /* BestFace.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = BestFace.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		A8D8270AA6DB8732282C9541 /* BestFaceTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = BestFaceTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		3EFCC346EE677FCEA5AE396A /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
+		C842A7A5B2BBD5C83CA9C4A9 /* SessionModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionModel.swift; sourceTree = "<group>"; };
+		46B88F49ED0A171DE40CB3AB /* DuoRegions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DuoRegions.swift; sourceTree = "<group>"; };
+		B7D91E2A4C6F4803E5A1B9C2 /* DuoRegionReader.swift */ = {isa = PBXFileReference; explicitFileType = sourcecode.swift; includeInIndex = 0; name = DuoRegionReader.swift; path = DuoRegionReader.swift; sourceTree = DERIVED_FILE_DIR; };
+		E1A2B3C4D5E6F708192A3B02 /* BuildStamp.swift */ = {isa = PBXFileReference; explicitFileType = sourcecode.swift; includeInIndex = 0; name = BuildStamp.swift; path = BuildStamp.swift; sourceTree = DERIVED_FILE_DIR; };
+		F658868C1DAB053C43D008F3 /* ImageCoding.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImageCoding.swift; sourceTree = "<group>"; };
+		1EDFE744CD1A9AC312A2D3D8 /* FaceReading.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FaceReading.swift; sourceTree = "<group>"; };
+		73F52900FA5D288B2961E00A /* ImageAlignment.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImageAlignment.swift; sourceTree = "<group>"; };
+		A096FEE7937AF49E4465D060 /* FaceCompositor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FaceCompositor.swift; sourceTree = "<group>"; };
+		C9BFB225F481702806A5F7DC /* PhotoPipeline.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoPipeline.swift; sourceTree = "<group>"; };
+		C3F8E5B20D4A5F3192B7C6D5 /* FaceBlend.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FaceBlend.swift; sourceTree = "<group>"; };
+		52F34D3B67ECD7E2ADA69F22 /* PickPhotosView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PickPhotosView.swift; sourceTree = "<group>"; };
+		1380616DEEB64FB49B6CE5AC /* ReviewView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReviewView.swift; sourceTree = "<group>"; };
+		B485F908EB31D72777D17DA4 /* PhotoStageView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoStageView.swift; sourceTree = "<group>"; };
+		4E7A53BF253A05C77270C5C4 /* FacePanelView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FacePanelView.swift; sourceTree = "<group>"; };
+		9F879036B151645861E28920 /* Point2D.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Point2D.swift; sourceTree = "<group>"; };
+		697BFD004B4149B5E7653CCB /* FaceScoring.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FaceScoring.swift; sourceTree = "<group>"; };
+		45FE01B272503026256BFE16 /* LandmarkGeometry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LandmarkGeometry.swift; sourceTree = "<group>"; };
+		324C32D74B25A36D6E7AE6FC /* BestBaseSelector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BestBaseSelector.swift; sourceTree = "<group>"; };
+		C8710D0271E7D8D2A0891F37 /* FaceMatcher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FaceMatcher.swift; sourceTree = "<group>"; };
+		3278F8D872166E53CFDD95E0 /* LayoutGuide.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LayoutGuide.swift; sourceTree = "<group>"; };
+		A1F4CE001122334455667701 /* FaceAlignment.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FaceAlignment.swift; sourceTree = "<group>"; };
+		6CA54E5A52CD930B63183BDA /* FaceScoringTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FaceScoringTests.swift; sourceTree = "<group>"; };
+		1F55E4D76EF2A16767C40470 /* BestBaseSelectorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BestBaseSelectorTests.swift; sourceTree = "<group>"; };
+		7B8DAD8054BC73252FE61A2B /* FaceMatcherTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FaceMatcherTests.swift; sourceTree = "<group>"; };
+		80024C31C3940504EA823BA7 /* LayoutGuideTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LayoutGuideTests.swift; sourceTree = "<group>"; };
+		A1F4CE001122334455667703 /* FaceAlignmentTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FaceAlignmentTests.swift; sourceTree = "<group>"; };
+		B3A10E11F20C4D5E6A7B8C9D /* OrientationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OrientationTests.swift; sourceTree = "<group>"; };
+		E5F60718293A4B5C6D7E8F90 /* SessionBatchTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionBatchTests.swift; sourceTree = "<group>"; };
+		E5E2F704E8A3F31701361624 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		F001BC2AF9EB5498B3360756 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		D6B208DB47DA230159E08E40 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		23D0B358DD3D84D7B78F62DF /* BestFaceCore */ = {
+			isa = PBXGroup;
+			children = (
+				9F879036B151645861E28920 /* Point2D.swift */,
+				697BFD004B4149B5E7653CCB /* FaceScoring.swift */,
+				45FE01B272503026256BFE16 /* LandmarkGeometry.swift */,
+				324C32D74B25A36D6E7AE6FC /* BestBaseSelector.swift */,
+				C8710D0271E7D8D2A0891F37 /* FaceMatcher.swift */,
+				3278F8D872166E53CFDD95E0 /* LayoutGuide.swift */,
+				A1F4CE001122334455667701 /* FaceAlignment.swift */,
+			);
+			path = BestFaceCore;
+			sourceTree = "<group>";
+		};
+		A9012353AFD6A66EB75D4BE2 /* Sources */ = {
+			isa = PBXGroup;
+			children = (
+				23D0B358DD3D84D7B78F62DF /* BestFaceCore */,
+			);
+			path = Sources;
+			sourceTree = "<group>";
+		};
+		0AABD12992BA1C918CC9455E /* BestFaceCoreTests */ = {
+			isa = PBXGroup;
+			children = (
+				6CA54E5A52CD930B63183BDA /* FaceScoringTests.swift */,
+				1F55E4D76EF2A16767C40470 /* BestBaseSelectorTests.swift */,
+				7B8DAD8054BC73252FE61A2B /* FaceMatcherTests.swift */,
+				80024C31C3940504EA823BA7 /* LayoutGuideTests.swift */,
+				A1F4CE001122334455667703 /* FaceAlignmentTests.swift */,
+				B3A10E11F20C4D5E6A7B8C9D /* OrientationTests.swift */,
+				E5F60718293A4B5C6D7E8F90 /* SessionBatchTests.swift */,
+			);
+			path = BestFaceCoreTests;
+			sourceTree = "<group>";
+		};
+		156052F04525D0F710673CF0 /* Tests */ = {
+			isa = PBXGroup;
+			children = (
+				0AABD12992BA1C918CC9455E /* BestFaceCoreTests */,
+			);
+			path = Tests;
+			sourceTree = "<group>";
+		};
+		A984624993C24147B13FBEEC /* BestFaceCore */ = {
+			isa = PBXGroup;
+			children = (
+				A9012353AFD6A66EB75D4BE2 /* Sources */,
+				156052F04525D0F710673CF0 /* Tests */,
+			);
+			path = BestFaceCore;
+			sourceTree = "<group>";
+		};
+		132E33EEED145B7EFBEEDBE6 /* Pipeline */ = {
+			isa = PBXGroup;
+			children = (
+				F658868C1DAB053C43D008F3 /* ImageCoding.swift */,
+				1EDFE744CD1A9AC312A2D3D8 /* FaceReading.swift */,
+				73F52900FA5D288B2961E00A /* ImageAlignment.swift */,
+				A096FEE7937AF49E4465D060 /* FaceCompositor.swift */,
+				C9BFB225F481702806A5F7DC /* PhotoPipeline.swift */,
+				C3F8E5B20D4A5F3192B7C6D5 /* FaceBlend.swift */,
+			);
+			path = Pipeline;
+			sourceTree = "<group>";
+		};
+		58492F208780FA5EF3807E8F /* Views */ = {
+			isa = PBXGroup;
+			children = (
+				52F34D3B67ECD7E2ADA69F22 /* PickPhotosView.swift */,
+				1380616DEEB64FB49B6CE5AC /* ReviewView.swift */,
+				B485F908EB31D72777D17DA4 /* PhotoStageView.swift */,
+				4E7A53BF253A05C77270C5C4 /* FacePanelView.swift */,
+			);
+			path = Views;
+			sourceTree = "<group>";
+		};
+		8CF0178D858054A1677C8F9F /* BestFace */ = {
+			isa = PBXGroup;
+			children = (
+				3EFCC346EE677FCEA5AE396A /* RootView.swift */,
+				C842A7A5B2BBD5C83CA9C4A9 /* SessionModel.swift */,
+				46B88F49ED0A171DE40CB3AB /* DuoRegions.swift */,
+				B7D91E2A4C6F4803E5A1B9C2 /* DuoRegionReader.swift */,
+				E1A2B3C4D5E6F708192A3B02 /* BuildStamp.swift */,
+				132E33EEED145B7EFBEEDBE6 /* Pipeline */,
+				58492F208780FA5EF3807E8F /* Views */,
+				E5E2F704E8A3F31701361624 /* Assets.xcassets */,
+			);
+			path = BestFace;
+			sourceTree = "<group>";
+		};
+		00C45FD35CB0F9C5F764F070 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				B6CDB6E5D160E013280D3C68 /* BestFace.app */,
+				A8D8270AA6DB8732282C9541 /* BestFaceTests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		ADCF10F76EBF2A74473E9DC4 /* main */ = {
+			isa = PBXGroup;
+			children = (
+				8CF0178D858054A1677C8F9F /* BestFace */,
+				A984624993C24147B13FBEEC /* BestFaceCore */,
+				00C45FD35CB0F9C5F764F070 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		29C7B681C8D62CBAC94D51C0 /* BestFace */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 8A4C137FDF67CE32F42E0D24 /* Build configuration list for PBXNativeTarget "BestFace" */;
+			buildPhases = (
+				A9C3E71F5B2D4A608E1C7F44 /* Generate Duo Region Reader */,
+				E1A2B3C4D5E6F708192A3B03 /* Generate Build Stamp */,
+				8682261519D15BD64A9E5D31 /* Sources */,
+				F001BC2AF9EB5498B3360756 /* Frameworks */,
+				E28FAD8F60ECDED9B4AD087A /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = BestFace;
+			productName = BestFace;
+			productReference = B6CDB6E5D160E013280D3C68 /* BestFace.app */;
+			productType = "com.apple.product-type.application";
+		};
+		EA5815D3D83100CE3F564964 /* BestFaceTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = CA25E31FA3A46B2171497E0D /* Build configuration list for PBXNativeTarget "BestFaceTests" */;
+			buildPhases = (
+				29BEEA3D856852A8CC3247ED /* Sources */,
+				D6B208DB47DA230159E08E40 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				DE58E2B17C19600779694943 /* PBXTargetDependency */,
+			);
+			name = BestFaceTests;
+			productName = BestFaceTests;
+			productReference = A8D8270AA6DB8732282C9541 /* BestFaceTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		98F54143AB4E86B28C3AFEE0 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastUpgradeCheck = 2710;
+				TargetAttributes = {
+					29C7B681C8D62CBAC94D51C0 = {
+						CreatedOnToolsVersion = 27.1;
+					};
+					EA5815D3D83100CE3F564964 = {
+						CreatedOnToolsVersion = 27.1;
+						TestTargetID = 29C7B681C8D62CBAC94D51C0;
+					};
+				};
+			};
+			buildConfigurationList = 6D6194B745F9FCF78E19905D /* Build configuration list for PBXProject "BestFace" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = ADCF10F76EBF2A74473E9DC4;
+			productRefGroup = 00C45FD35CB0F9C5F764F070 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				29C7B681C8D62CBAC94D51C0 /* BestFace */,
+				EA5815D3D83100CE3F564964 /* BestFaceTests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		E28FAD8F60ECDED9B4AD087A /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				ECA1039D77BAAC7A9E5DA77B /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		A9C3E71F5B2D4A608E1C7F44 /* Generate Duo Region Reader */ = {
+			isa = PBXShellScriptBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+				"$(SRCROOT)/Scripts/generate-duo-region-reader.sh",
+				"$(SDKROOT)/SDKSettings.json",
+			);
+			name = "Generate Duo Region Reader";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+				"$(DERIVED_FILE_DIR)/DuoRegionReader.swift",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "/bin/sh \"${SRCROOT}/Scripts/generate-duo-region-reader.sh\"\n";
+		};
+		E1A2B3C4D5E6F708192A3B03 /* Generate Build Stamp */ = {
+			isa = PBXShellScriptBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+				"$(SRCROOT)/Scripts/generate-build-stamp.sh",
+			);
+			name = "Generate Build Stamp";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+				"$(DERIVED_FILE_DIR)/BuildStamp.swift",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "/bin/sh \"${SRCROOT}/Scripts/generate-build-stamp.sh\"\n";
+		};
+/* End PBXShellScriptBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		8682261519D15BD64A9E5D31 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				CF5B3B95B56F1D1029B803A5 /* RootView.swift in Sources */,
+				7E10379F2A957DDA0C49CFAA /* SessionModel.swift in Sources */,
+				82ED33FEA43B3E37A2499357 /* DuoRegions.swift in Sources */,
+				C4E8A19B2D7F4601A8B3C5D0 /* DuoRegionReader.swift in Sources */,
+				E1A2B3C4D5E6F708192A3B01 /* BuildStamp.swift in Sources */,
+				7D067135B318AFDE27BC32D2 /* ImageCoding.swift in Sources */,
+				E22A76AF2375178AB2D4C5A7 /* FaceReading.swift in Sources */,
+				493B32A7FA63F1041D6C8857 /* ImageAlignment.swift in Sources */,
+				90D96CC0E200372E93EC98C3 /* FaceCompositor.swift in Sources */,
+				C79E67A8E924DEE90BAE731C /* PhotoPipeline.swift in Sources */,
+				B2E7D4A19C3F4E2081A6B5C4 /* FaceBlend.swift in Sources */,
+				ACF39961F80CE9ED5D8B0A85 /* PickPhotosView.swift in Sources */,
+				09B351FD9C80CAAC43CDBBC7 /* ReviewView.swift in Sources */,
+				D2D2A06FBF56F8F14C81D89E /* PhotoStageView.swift in Sources */,
+				E0F9690D838E31B0D783641B /* FacePanelView.swift in Sources */,
+				95986C243E2F9070EB2CDA63 /* Point2D.swift in Sources */,
+				339021E24F4D15450461F75A /* FaceScoring.swift in Sources */,
+				312CE8F8CC3C9B156378004E /* LandmarkGeometry.swift in Sources */,
+				801752441C3CCDF44A33EF83 /* BestBaseSelector.swift in Sources */,
+				23F90EB94B8DA24B33585714 /* FaceMatcher.swift in Sources */,
+				BDC20A97D7F96B2F46ED34CC /* LayoutGuide.swift in Sources */,
+				A1F4CE001122334455667702 /* FaceAlignment.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		29BEEA3D856852A8CC3247ED /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				AA2A2C30089E44FFEF55DCC2 /* FaceScoringTests.swift in Sources */,
+				C7EC68AC5C72EDCAAA08EE6B /* BestBaseSelectorTests.swift in Sources */,
+				D74649DE5A82C023E2DDDD1D /* FaceMatcherTests.swift in Sources */,
+				204724E1E649665C39A5E449 /* LayoutGuideTests.swift in Sources */,
+				A1F4CE001122334455667704 /* FaceAlignmentTests.swift in Sources */,
+				C4B21F22A31D5E6F7B8C9D0E /* OrientationTests.swift in Sources */,
+				D4E5F60718293A4B5C6D7E8F /* SessionBatchTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		DE58E2B17C19600779694943 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 29C7B681C8D62CBAC94D51C0 /* BestFace */;
+			targetProxy = D799BAE6088A90139B415FCC /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		62C0502E9DD2F4A0E153A290 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"DEBUG=1",
+					"$(inherited)",
+				);
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_APPROACHABLE_CONCURRENCY = NO;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = nonisolated;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_STRICT_CONCURRENCY = minimal;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		A1076DB52F6D567F23A74575 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				SDKROOT = iphoneos;
+				SWIFT_APPROACHABLE_CONCURRENCY = NO;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = nonisolated;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_STRICT_CONCURRENCY = minimal;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		754064D2901B6752E802BA06 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 8;
+				DEVELOPMENT_TEAM = ADSEU43WVG;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = "Best Face";
+				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.photography";
+				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Best Face adds the finished picture as a new photo. Your original photos are not changed.";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UIRequiresFullScreen = NO;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.photojoseph.bestface;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = NO;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		831F0B0E7AD0243B76867D45 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 8;
+				DEVELOPMENT_TEAM = ADSEU43WVG;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = "Best Face";
+				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.photography";
+				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Best Face adds the finished picture as a new photo. Your original photos are not changed.";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UIRequiresFullScreen = NO;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.photojoseph.bestface;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = NO;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		E8A7D59B347239969BCF4442 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 8;
+				DEVELOPMENT_TEAM = ADSEU43WVG;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.photojoseph.bestface.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/BestFace.app/BestFace";
+			};
+			name = Debug;
+		};
+		FB77EFCD69769151259EA1DF /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 8;
+				DEVELOPMENT_TEAM = ADSEU43WVG;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.photojoseph.bestface.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/BestFace.app/BestFace";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		6D6194B745F9FCF78E19905D /* Build configuration list for PBXProject "BestFace" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				62C0502E9DD2F4A0E153A290 /* Debug */,
+				A1076DB52F6D567F23A74575 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		8A4C137FDF67CE32F42E0D24 /* Build configuration list for PBXNativeTarget "BestFace" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				754064D2901B6752E802BA06 /* Debug */,
+				831F0B0E7AD0243B76867D45 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		CA25E31FA3A46B2171497E0D /* Build configuration list for PBXNativeTarget "BestFaceTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				E8A7D59B347239969BCF4442 /* Debug */,
+				FB77EFCD69769151259EA1DF /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 98F54143AB4E86B28C3AFEE0 /* Project object */;
+}
