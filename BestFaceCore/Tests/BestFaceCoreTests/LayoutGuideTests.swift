@@ -21,13 +21,12 @@ final class LayoutGuideTests: XCTestCase {
         XCTAssertEqual(frames.photo.height, 393 * 0.72, accuracy: 0.001)
     }
 
-    func testAnOpenFoldableUsesTwoPanesEvenWhenTheWidthClassIsCompact() {
+    func testAVerticalWindowKeepsTheControlsUnderThePhoto() {
         // Slightly taller than wide, like an open inner screen held upright.
         let frames = LayoutGuide.frames(width: 700, height: 820, horizontalRegular: false, division: nil)
-        XCTAssertTrue(frames.sideBySide)
-        XCTAssertEqual(frames.photo.height, 820, accuracy: 0.001)
-        XCTAssertEqual(frames.panel.width, 280, accuracy: 0.001)
-        XCTAssertEqual(frames.photo.width + frames.panel.width, 700, accuracy: 0.001)
+        XCTAssertFalse(frames.sideBySide)
+        XCTAssertEqual(frames.photo.width, 700, accuracy: 0.001)
+        XCTAssertEqual(frames.photo.height, 820 * 0.62, accuracy: 0.001)
         XCTAssertFalse(frames.photo.intersects(frames.panel))
     }
 
@@ -40,8 +39,9 @@ final class LayoutGuideTests: XCTestCase {
         XCTAssertFalse(frames.photo.intersects(frames.panel))
     }
 
-    func testAFullyOpenDuoInnerScreenUsesTwoPanes() {
-        // Cover display, or the inner display before the hinge reports open.
+    func testAVerticalDuoStaysStackedOpenOrClosed() {
+        // Cover display, or the inner display held upright. The hinge does not
+        // move the controls into a side column while the device is vertical.
         let closed = LayoutGuide.frames(width: 669, height: 951, horizontalRegular: false, division: nil)
         XCTAssertFalse(closed.sideBySide)
 
@@ -52,9 +52,9 @@ final class LayoutGuideTests: XCTestCase {
             division: nil,
             innerScreenOpen: true
         )
-        XCTAssertTrue(open.sideBySide)
-        XCTAssertEqual(open.photo.height, 951, accuracy: 0.001)
-        XCTAssertEqual(open.photo.width + open.panel.width, 669, accuracy: 0.001)
+        XCTAssertFalse(open.sideBySide)
+        XCTAssertEqual(open.photo.width, 669, accuracy: 0.001)
+        XCTAssertEqual(open.photo.maxY, open.panel.y, accuracy: 0.001)
         XCTAssertFalse(open.photo.intersects(open.panel))
     }
 
@@ -148,7 +148,7 @@ final class LayoutGuideTests: XCTestCase {
         )
     }
 
-    func testAPortraitPhotoOnTheOpenDuoKeepsTheSideColumn() {
+    func testATallPhotoOnAVerticalDuoStaysUnderThePicture() {
         let frames = LayoutGuide.frames(
             width: 669,
             height: 951,
@@ -157,10 +157,38 @@ final class LayoutGuideTests: XCTestCase {
             innerScreenOpen: true,
             photoAspect: 0.75
         )
-        XCTAssertTrue(frames.sideBySide)
-        XCTAssertEqual(frames.photo.height, 951, accuracy: 0.001)
-        XCTAssertGreaterThanOrEqual(frames.photo.width, 320)
+        XCTAssertFalse(frames.sideBySide)
+        XCTAssertEqual(frames.photo.width, 669, accuracy: 0.001)
+        XCTAssertEqual(frames.photo.maxY, frames.panel.y, accuracy: 0.001)
         XCTAssertFalse(frames.photo.intersects(frames.panel))
+    }
+
+    func testATallPhotoOnAWideDeviceUsesASideColumn() {
+        let frames = LayoutGuide.frames(
+            width: 951,
+            height: 669,
+            horizontalRegular: false,
+            division: nil,
+            photoAspect: 0.75
+        )
+        XCTAssertTrue(frames.sideBySide)
+        XCTAssertEqual(frames.photo.height, 669, accuracy: 0.001)
+        XCTAssertGreaterThan(frames.photo.width, frames.panel.width)
+        XCTAssertEqual(frames.photo.width + frames.panel.width, 951, accuracy: 0.001)
+        XCTAssertFalse(frames.photo.intersects(frames.panel))
+    }
+
+    func testAWidePhotoOnAWideDeviceKeepsTheFullWidth() {
+        let frames = LayoutGuide.frames(
+            width: 951,
+            height: 669,
+            horizontalRegular: false,
+            division: nil,
+            photoAspect: 1.5
+        )
+        XCTAssertFalse(frames.sideBySide)
+        XCTAssertEqual(frames.photo.width, 951, accuracy: 0.001)
+        XCTAssertEqual(frames.photo.maxY, frames.panel.y, accuracy: 0.001)
     }
 
     func testANarrowPhoneStaysStackedEvenForAPortraitPhoto() {

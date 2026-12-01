@@ -4,13 +4,24 @@ import UIKit
 struct FacePanelView: View {
     @Bindable var session: SessionModel
     var noteInPanel = false
+    /// The face bar lives in this column, not on the photo.
+    var embedPicker = false
+    /// Shots and Faces share one row, so a wide bottom band stays short.
+    var wideBand = false
+    /// Keeps Shots clear of the status bar when the column starts at the top.
+    var topInset: CGFloat = 4
+    var bottomInset: CGFloat = 0
+    var sideInset: CGFloat = 0
 
     var body: some View {
         // The same controls in every layout: shots, Use best faces, the faces,
-        // and the score note behind an info button. A tall column scrolls;
-        // a short bottom bar is packed to leave the photo large.
+        // and the score note behind an info button. A side column starts below
+        // the status bar. A bottom band is only as tall as its rows.
         ScrollView(.vertical, showsIndicators: false) {
             VStack(alignment: .leading, spacing: 6) {
+                if embedPicker, session.selectedPersonID != nil {
+                    FacePickerBar(session: session)
+                }
                 if noteInPanel && session.showsScoreInfo {
                     VStack(alignment: .leading, spacing: 8) {
                         Text("The score is the weaker of the smile and the eyes. A shut eye keeps a face from winning. A smile that only narrows the eyes does not.")
@@ -22,38 +33,51 @@ struct FacePanelView: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.bottom, 2)
                 }
-                HStack(spacing: 8) {
-                    Button {
-                        session.showsScoreInfo.toggle()
-                    } label: {
-                        Image(systemName: "info.circle")
-                            .font(.body)
-                            .frame(width: 44, height: 32)
+                if wideBand {
+                    HStack(alignment: .top, spacing: 16) {
+                        if session.shots.count > 1 {
+                            filmstrip
+                        }
+                        facesRow
+                        Spacer(minLength: 8)
+                        scoreControls
                     }
-                    .accessibilityLabel("How scores work")
-
-                    Spacer(minLength: 4)
-
-                    Button("Use best faces") {
-                        session.useBestFaces()
+                } else {
+                    scoreControls
+                    if session.shots.count > 1 {
+                        filmstrip
                     }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                    .disabled(session.isUpdating)
+                    facesRow
                 }
-
-                if session.shots.count > 1 {
-                    filmstrip
-                }
-
-                facesRow
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
+            .padding(.leading, 10)
+            .padding(.trailing, 10 + sideInset)
+            .padding(.top, topInset)
+            .padding(.bottom, 8 + bottomInset)
         }
         .scrollBounceBehavior(.basedOnSize)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(Color(.systemBackground))
+    }
+
+    private var scoreControls: some View {
+        HStack(spacing: 8) {
+            Button {
+                session.showsScoreInfo.toggle()
+            } label: {
+                Image(systemName: "info.circle")
+                    .font(.body)
+                    .frame(width: 44, height: 32)
+            }
+            .accessibilityLabel("How scores work")
+
+            Button("Use best faces") {
+                session.useBestFaces()
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+            .disabled(session.isUpdating)
+        }
     }
 
     private var facesRow: some View {

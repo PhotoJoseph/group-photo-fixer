@@ -31,62 +31,60 @@ struct ReviewView: View {
                 ZStack(alignment: .topLeading) {
                     PhotoStageView(
                         session: session,
-                        topClearance: proxy.safeAreaInsets.top,
-                        noteOnPhoto: noteOnPhoto
+                        topClearance: proxy.safeAreaInsets.top + 52,
+                        noteOnPhoto: noteOnPhoto,
+                        floatPicker: !frames.sideBySide
                     )
                         .frame(
                             width: CGFloat(max(photoWidth, 1.0)),
                             height: CGFloat(max(photoHeight, 1.0))
                         )
+                        .overlay(alignment: .topLeading) {
+                            if !session.photoChromeHidden {
+                                backButton
+                                    .padding(.leading, 12 + proxy.safeAreaInsets.leading)
+                                    .padding(.top, proxy.safeAreaInsets.top + 8)
+                            }
+                        }
+                        .overlay(alignment: .top) {
+                            if !session.photoChromeHidden {
+                                beforeAfterButton
+                                    .padding(.top, proxy.safeAreaInsets.top + 8)
+                            }
+                        }
+                        .overlay(alignment: .topTrailing) {
+                            if !session.photoChromeHidden {
+                                trailingButtons
+                                    .padding(.trailing, 12 + (frames.photo.width > 520 ? max(proxy.safeAreaInsets.trailing, 88) : proxy.safeAreaInsets.trailing))
+                                    .padding(.top, proxy.safeAreaInsets.top + 8)
+                            }
+                        }
                         .offset(
                             x: session.photoChromeHidden ? 0 : CGFloat(frames.photo.x),
                             y: session.photoChromeHidden ? 0 : CGFloat(frames.photo.y)
                         )
                     if !session.photoChromeHidden {
-                        FacePanelView(session: session, noteInPanel: !noteOnPhoto)
+                        FacePanelView(
+                            session: session,
+                            noteInPanel: !noteOnPhoto,
+                            embedPicker: frames.sideBySide,
+                            wideBand: !frames.sideBySide && frames.panel.width >= 800,
+                            topInset: frames.sideBySide ? proxy.safeAreaInsets.top + 8 : 4,
+                            bottomInset: proxy.safeAreaInsets.bottom,
+                            sideInset: max(proxy.safeAreaInsets.leading, proxy.safeAreaInsets.trailing)
+                        )
                             .frame(width: CGFloat(max(frames.panel.width, 1.0)), height: CGFloat(max(frames.panel.height, 1.0)))
                             .offset(x: CGFloat(frames.panel.x), y: CGFloat(frames.panel.y))
                     }
                 }
                 .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
             }
-            .ignoresSafeArea(edges: .top)
+            .ignoresSafeArea()
             .background(Color.black)
             .navigationTitle("")
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(.hidden, for: .navigationBar)
-            .toolbar(session.photoChromeHidden ? .hidden : .visible, for: .navigationBar)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button {
-                        confirmBack = true
-                    } label: {
-                        Image(systemName: "chevron.backward")
-                    }
-                    .accessibilityLabel("Back")
-                    .modifier(GlassControlButton())
-                }
-                ToolbarItemGroup(placement: .confirmationAction) {
-                    Button(role: .destructive) {
-                        session.requestStartOver()
-                    } label: {
-                        Image(systemName: "arrow.counterclockwise")
-                    }
-                    .accessibilityLabel("Start over")
-                    .modifier(GlassControlButton())
-                    Button {
-                        Task { await session.save() }
-                    } label: {
-                        if session.isSaving {
-                            ProgressView()
-                        } else {
-                            Text("Save")
-                        }
-                    }
-                    .disabled(session.resultImage == nil || session.isSaving || session.isUpdating)
-                    .modifier(GlassControlButton())
-                }
-            }
+            .toolbar(.hidden, for: .navigationBar)
             .modifier(InnerScreenReader(isOpen: $innerScreenOpen))
             .confirmationDialog("Leave this photo?", isPresented: $confirmBack, titleVisibility: .visible) {
                 Button("Leave", role: .destructive) { session.backToPicker() }
@@ -99,13 +97,77 @@ struct ReviewView: View {
 
 }
 
-/// System glass on iOS 26, a bordered button on earlier phones.
-private struct GlassControlButton: ViewModifier {
-    func body(content: Content) -> some View {
+extension ReviewView {
+    private var backButton: some View {
+        Button {
+            confirmBack = true
+        } label: {
+            Image(systemName: "chevron.backward")
+        }
+        .accessibilityLabel("Back")
+        .nativeGlassButton()
+    }
+
+    /// One small glass button on the photo. It is not a segmented pill and it
+    /// does not take a row of its own.
+    private var beforeAfterButton: some View {
+        Button(session.showingOriginal ? "Before" : "After") {
+            session.showingOriginal.toggle()
+        }
+        .accessibilityLabel(session.showingOriginal ? "Showing the original" : "Showing the edited photo")
+        .accessibilityHint("Switches the photo. Hold the photo to peek at the original.")
+        .nativeGlassButton()
+    }
+
+    @ViewBuilder
+    private var trailingButtons: some View {
+        let row = HStack(spacing: 8) {
+            Button(role: .destructive) {
+                session.requestStartOver()
+            } label: {
+                Image(systemName: "arrow.counterclockwise")
+            }
+            .accessibilityLabel("Start over")
+            .nativeGlassButton()
+
+            Button {
+                Task { await session.save() }
+            } label: {
+                if session.isSaving {
+                    ProgressView()
+                } else {
+                    Text("Save")
+                }
+            }
+            .disabled(session.resultImage == nil || session.isSaving || session.isUpdating)
+            .nativeGlassButton()
+        }
         if #available(iOS 26, *) {
-            content.buttonStyle(.glass)
+            GlassEffectContainer(spacing: 8) { row }
         } else {
-            content.buttonStyle(.bordered)
+            row
+        }
+    }
+}
+
+extension View {
+    /// Native Liquid Glass on iOS 26. Earlier systems get a bordered button.
+    @ViewBuilder
+    func nativeGlassButton() -> some View {
+        if #available(iOS 26, *) {
+            buttonStyle(.glass)
+        } else {
+            buttonStyle(.bordered)
+        }
+    }
+
+    /// Native Liquid Glass capsule on iOS 26. Earlier systems get a material.
+    @ViewBuilder
+    func nativeGlassCapsule() -> some View {
+        if #available(iOS 26, *) {
+            glassEffect(.regular, in: .capsule)
+        } else {
+            background(.ultraThinMaterial, in: Capsule())
         }
     }
 }

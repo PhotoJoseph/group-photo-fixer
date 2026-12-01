@@ -43,22 +43,21 @@ enum LayoutGuide {
             return frames(width: width, height: height, division: division)
         }
 
-        // The panel follows the photo, not only the window. A wide photo keeps
-        // the full width with the controls underneath. A tall photo uses the
-        // side column when that column still leaves the picture room.
+        // The device comes first. Held upright, the controls always sit under
+        // the photo, whether the picture is tall or wide. On its side, a wide
+        // picture keeps that same stack and a tall picture uses a side column.
         if let photoAspect, photoAspect > 0.05 {
             return frames(width: width, height: height, photoAspect: photoAspect)
         }
 
-        // A tall page, such as an iPad in portrait, stays stacked so the photo
-        // keeps the full width. An open foldable is nearly square: that shape
-        // gets the photo on one side and the faces on the other, even if the
-        // width size class has not flipped to regular yet.
-        //
-        // iPhone Duo's inner screen is a little taller than that (about 669 by
-        // 951 points). Fully open, the hinge says so and there is no fold gap.
-        // That screen still has room for two panes. A portrait iPad is a similar
-        // shape but has no hinge, so it stays stacked.
+        // No picture yet. A vertical window still stacks. Only a wide window
+        // can put the controls beside the photo.
+        if height > width {
+            return stacked(width: width, height: height)
+        }
+
+        // Wide or square only. A vertical window already returned above, so an
+        // open Duo held upright does not grow a side column from the hinge.
         let shorter = min(width, height)
         let longer = max(width, height)
         let nearSquare = shorter > 1 && longer / shorter <= 1.25
@@ -160,32 +159,42 @@ enum LayoutGuide {
         return fitted.width * fitted.height
     }
 
-    /// A wide photo uses the full width. A tall photo uses the side column when
-    /// that column still leaves a usable picture. A narrow window stays stacked.
+    /// Vertical device: photo on top, one compact band underneath.
+    /// Wide device and a wide photo: the same stack, trimmed to one short band.
+    /// Wide device and a tall photo: the photo keeps the full height, and every
+    /// control lives in the other column. Nothing is placed under that photo.
     private static func frames(width: Double, height: Double, photoAspect: Double) -> LayoutFrames {
-        let sidePanel = min(420, max(280, width * 0.34))
-        let sidePhotoWidth = width - sidePanel
-        let side = LayoutFrames(
-            photo: Rect2D(x: 0, y: 0, width: max(0, sidePhotoWidth), height: height),
-            panel: Rect2D(x: max(0, sidePhotoWidth), y: 0, width: min(sidePanel, width), height: height),
+        if height > width {
+            return compactBottom(width: width, height: height, wideBand: width >= 800)
+        }
+        if photoAspect >= 1 {
+            return compactBottom(width: width, height: height, wideBand: true)
+        }
+        let sidePanel = min(320, max(280, width * 0.32))
+        let sidePhotoWidth = max(0, width - sidePanel)
+        return LayoutFrames(
+            photo: Rect2D(x: 0, y: 0, width: sidePhotoWidth, height: height),
+            panel: Rect2D(x: sidePhotoWidth, y: 0, width: min(sidePanel, width), height: height),
             sideBySide: true
         )
-        let bottom = bottomPanel(width: width, height: height)
-        let sideArea = displayedPhotoArea(pane: side.photo, photoAspect: photoAspect)
-        let bottomArea = displayedPhotoArea(pane: bottom.photo, photoAspect: photoAspect)
-        let sideIsRoomy = sidePhotoWidth >= 320
-        if photoAspect >= 1 {
-            return bottomArea >= sideArea ? bottom : side
-        }
-        if sideIsRoomy {
-            return side
-        }
-        return bottom
     }
 
-    private static func bottomPanel(width: Double, height: Double) -> LayoutFrames {
-        let panelHeight = min(200, max(172, height * 0.24))
+    /// The control band is only as tall as Shots and Faces. A wide window puts
+    /// those on one row, so the band is shorter and the photo sits against it.
+    private static func compactBottom(width: Double, height: Double, wideBand: Bool) -> LayoutFrames {
+        let panelHeight = min(height * 0.42, wideBand ? 124.0 : 208.0)
         let photoHeight = max(1, height - panelHeight)
+        return LayoutFrames(
+            photo: Rect2D(x: 0, y: 0, width: width, height: photoHeight),
+            panel: Rect2D(x: 0, y: photoHeight, width: width, height: height - photoHeight),
+            sideBySide: false
+        )
+    }
+
+    /// Used before a photo's shape is known. Same proportions the older tests check.
+    private static func stacked(width: Double, height: Double) -> LayoutFrames {
+        let photoRatio = height < sideBySideMinHeight ? 0.72 : 0.62
+        let photoHeight = height * photoRatio
         return LayoutFrames(
             photo: Rect2D(x: 0, y: 0, width: width, height: photoHeight),
             panel: Rect2D(x: 0, y: photoHeight, width: width, height: height - photoHeight),

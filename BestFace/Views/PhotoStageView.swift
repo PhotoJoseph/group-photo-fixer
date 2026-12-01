@@ -7,75 +7,55 @@ struct PhotoStageView: View {
     var topClearance: CGFloat = 0
     /// When the photo is tall, the score note sits on it instead of in the panel.
     var noteOnPhoto = false
+    /// The face bar floats on the photo. A side column hosts it instead.
+    var floatPicker = true
     @State private var holdingOriginal = false
 
-    /// The picker sits on the photo only, above Before/After and beside any side panel.
-    private let pickerHeight: CGFloat = 148
+    /// One row of 72pt shots, floating on the picture. The zoom keeps the face above it.
+    private let pickerClearance: CGFloat = 108
 
     var body: some View {
         let showOriginal = holdingOriginal || session.showingOriginal
         let chrome = !session.photoChromeHidden
-        let showPicker = chrome && session.selectedPersonID != nil
-        VStack(spacing: 10) {
-            GeometryReader { geo in
-                let image = (showOriginal ? session.baseImage : session.resultImage) ?? session.resultImage
-                // A short pane (phone on its side) uses one row so the face
-                // stays visible under the top buttons.
-                let compactPicker = geo.size.height < 300
-                let bar = compactPicker ? CGFloat(84) : pickerHeight
-                ZStack(alignment: .bottom) {
-                    Color.black
-                    if let image {
-                        ZoomablePhoto(
-                            image: image,
-                            topInset: chrome ? topClearance : 0,
-                            bottomInset: showPicker ? bar : 0,
-                            faces: faceMarks,
-                            focusID: session.selectedPersonID,
-                            focus: session.selectedPerson?.hotspot,
-                            onTap: { point in
-                                handleTap(at: point)
-                            },
-                            onPeek: { holding in
-                                holdingOriginal = holding
-                            }
-                        )
-                        .accessibilityLabel(showOriginal ? "Original photo" : "Blended photo")
-                    }
-                    if showPicker, let person = session.selectedPerson {
-                        facePicker(person, compact: compactPicker)
-                            .frame(height: bar)
-                    }
-                }
-                .overlay(alignment: .bottom) {
-                    if noteOnPhoto && chrome && session.showsScoreInfo {
-                        scoreNote
-                            .padding(.horizontal, 16)
-                            .padding(.bottom, (showPicker ? bar : 0) + 8)
-                    }
-                }
-                .frame(width: geo.size.width, height: geo.size.height)
-            }
-
-            if chrome {
-                Picker("Which picture", selection: $session.showingOriginal) {
-                    Text("Before").tag(true)
-                    Text("After").tag(false)
-                }
-                .pickerStyle(.segmented)
-                .frame(maxWidth: 280)
-                .padding(.horizontal, 16)
-                .accessibilityHint("Before is the best single photo. After includes the swapped faces. You can also hold the photo to compare.")
-
-                if session.selectedPersonID == nil {
-                    Text(holdingOriginal ? "Showing the original" : "Pinch to zoom. Hold the photo to compare. Double-tap to zoom.")
-                        .font(.caption)
-                        .foregroundStyle(.white.opacity(0.8))
-                        .padding(.bottom, 4)
+        let showPicker = floatPicker && chrome && session.selectedPersonID != nil
+        GeometryReader { geo in
+            let image = (showOriginal ? session.baseImage : session.resultImage) ?? session.resultImage
+            ZStack(alignment: .bottom) {
+                Color.black
+                if let image {
+                    ZoomablePhoto(
+                        image: image,
+                        topInset: chrome ? topClearance : 0,
+                        bottomInset: showPicker ? pickerClearance : 0,
+                        faces: faceMarks,
+                        focusID: session.selectedPersonID,
+                        focus: session.selectedPerson?.hotspot,
+                        onTap: { point in
+                            handleTap(at: point)
+                        },
+                        onPeek: { holding in
+                            holdingOriginal = holding
+                        }
+                    )
+                    .accessibilityLabel(showOriginal ? "Original photo" : "Blended photo")
                 }
             }
+            .overlay(alignment: .bottom) {
+                if showPicker {
+                    FacePickerBar(session: session)
+                        .padding(.horizontal, 12)
+                        .padding(.bottom, 8)
+                }
+            }
+            .overlay(alignment: .bottom) {
+                if noteOnPhoto && chrome && session.showsScoreInfo {
+                    scoreNote
+                        .padding(.horizontal, 16)
+                        .padding(.bottom, (showPicker ? pickerClearance : 8) + 8)
+                }
+            }
+            .frame(width: geo.size.width, height: geo.size.height)
         }
-        .padding(.bottom, chrome ? 4 : 0)
         .background(Color.black)
     }
 
@@ -130,67 +110,60 @@ struct PhotoStageView: View {
         return best?.id
     }
 
-    private func facePicker(_ person: ReviewPerson, compact: Bool) -> some View {
-        let number = session.displayNumber(for: person.id)
-        let choices = ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 10) {
-                ForEach(person.versions) { version in
-                    versionButton(version, personID: person.id, showsCaption: !compact)
+}
+
+/// One row of this person's shots. It floats on the photo in a glass capsule,
+/// or sits at the top of the side column. The 72pt pictures stay that size.
+struct FacePickerBar: View {
+    @Bindable var session: SessionModel
+
+    var body: some View {
+        if let person = session.selectedPerson {
+            let number = session.displayNumber(for: person.id)
+            HStack(spacing: 6) {
+                Button {
+                    session.stepSelection(by: -1)
+                } label: {
+                    Image(systemName: "chevron.left")
+                        .frame(width: 36, height: 32)
                 }
-            }
-            .padding(.horizontal, 8)
-        }
-        let previous = Button {
-            session.stepSelection(by: -1)
-        } label: {
-            Image(systemName: "chevron.left")
-                .frame(width: 44, height: 32)
-        }
-        .accessibilityLabel("Previous face")
-        .disabled(session.people.count < 2)
-        let next = Button {
-            session.stepSelection(by: 1)
-        } label: {
-            Image(systemName: "chevron.right")
-                .frame(width: 44, height: 32)
-        }
-        .accessibilityLabel("Next face")
-        .disabled(session.people.count < 2)
-        let done = Button("Done") { session.selectedPersonID = nil }
-            .fixedSize()
-        // One row on a short screen: the 72pt faces stay the same size,
-        // and the bar no longer covers Back, Save, or the selected face.
-        let bar = compact
-            ? AnyView(HStack(spacing: 8) {
-                previous
+                .accessibilityLabel("Previous face")
+                .disabled(session.people.count < 2)
+
                 Text("Face \(number)")
                     .font(.headline)
                     .lineLimit(1)
-                choices
-                next
-                done
-            }
-            .padding(.horizontal, 8))
-            : AnyView(VStack(spacing: 4) {
-                HStack(spacing: 8) {
-                    previous
-                    Text("Face \(number)")
-                        .font(.headline)
-                        .lineLimit(1)
-                    Spacer(minLength: 8)
-                    next
-                    done
+                    .fixedSize()
+
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(person.versions) { version in
+                            versionButton(version, personID: person.id)
+                        }
+                    }
                 }
-                .padding(.horizontal, 8)
-                choices
-            })
-        return bar
-            .padding(.vertical, compact ? 4 : 6)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(.regularMaterial)
+                .frame(minWidth: 72, maxWidth: 360)
+
+                Button {
+                    session.stepSelection(by: 1)
+                } label: {
+                    Image(systemName: "chevron.right")
+                        .frame(width: 36, height: 32)
+                }
+                .accessibilityLabel("Next face")
+                .disabled(session.people.count < 2)
+
+                Button("Done") { session.selectedPersonID = nil }
+                    .fixedSize()
+            }
+            .buttonStyle(.plain)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 6)
+            .nativeGlassCapsule()
+        }
     }
 
-    private func versionButton(_ version: FaceVersion, personID: Int, showsCaption: Bool) -> some View {
+    private func versionButton(_ version: FaceVersion, personID: Int) -> some View {
         let selected = session.choices[personID] == version.shotIndex
         let isBest = session.automaticChoices[personID] == version.shotIndex
         return Button {
@@ -198,24 +171,22 @@ struct PhotoStageView: View {
         } label: {
             VStack(spacing: 2) {
                 faceThumbnail(version.thumbnailJPEG, side: 72, selected: selected)
-                if showsCaption {
-                    Text(version.canUse ? (isBest ? "Best" : "Shot \(version.shotIndex + 1)") : "Poor match")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                }
+                Text(version.canUse ? (isBest ? "Best" : "Shot \(version.shotIndex + 1)") : "Poor match")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
             }
             .frame(minWidth: 76)
             .opacity(version.canUse ? 1 : 0.4)
         }
-        .buttonStyle(.plain)
         .disabled(!version.canUse || session.isUpdating)
         .accessibilityLabel("Shot \(version.shotIndex + 1)")
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
 
-/// Photos-style pinch and pan. Face boxes are drawn on the photo itself, so they
-/// move with every zoom, pan, rotation, and arrow step.
+/// Photos-style pinch and pan. Face boxes are drawn in screen space, above the
+/// zoomed photo, so the stroke and the number stay sharp at any zoom.
 private struct ZoomablePhoto: UIViewRepresentable {
     struct FaceMark: Equatable {
         var id: Int
@@ -317,8 +288,9 @@ private final class ZoomScrollView: UIScrollView, UIScrollViewDelegate, UIGestur
         boxes.isUserInteractionEnabled = false
         imageView.isUserInteractionEnabled = false
         canvas.addSubview(imageView)
-        canvas.addSubview(boxes)
         addSubview(canvas)
+        // Above the zooming canvas, so UIKit does not scale the stroke or the badge.
+        addSubview(boxes)
 
         let doubleTap = UITapGestureRecognizer(target: self, action: #selector(doubleTapped))
         doubleTap.numberOfTapsRequired = 2
@@ -349,13 +321,9 @@ private final class ZoomScrollView: UIScrollView, UIScrollViewDelegate, UIGestur
 
     func relayout(resetZoom: Bool) {
         guard let image = imageView.image, bounds.width > 1, bounds.height > 1 else { return }
-        var available = CGSize(
-            width: bounds.width,
-            height: bounds.height - topInset - bottomInset
-        )
-        if available.height < 40 {
-            available.height = bounds.height
-        }
+        // Fit the whole pane. The buttons and the face bar float on the picture,
+        // so they do not leave an empty band under it.
+        let available = bounds.size
         let fit = fitted(image.size, in: available)
         guard fit.width > 1, fit.height > 1 else { return }
         let sizeChanged = abs(fit.width - appliedFit.width) > 0.5 || abs(fit.height - appliedFit.height) > 0.5
@@ -370,7 +338,6 @@ private final class ZoomScrollView: UIScrollView, UIScrollViewDelegate, UIGestur
             canvas.transform = .identity
             canvas.frame = CGRect(origin: .zero, size: fit)
             imageView.frame = canvas.bounds
-            boxes.frame = canvas.bounds
             contentSize = fit
             minimumZoomScale = 1
             maximumZoomScale = 8
@@ -417,26 +384,49 @@ private final class ZoomScrollView: UIScrollView, UIScrollViewDelegate, UIGestur
             y: content.y,
             width: max(1, content.width),
             height: max(1, content.height)
-        ).insetBy(dx: -content.width * 0.35, dy: -content.height * 0.35)
+        ).insetBy(dx: -content.width * 0.75, dy: -content.height * 0.85)
         zoom(to: rect, animated: pending.animated)
-        // zoom(to:) centers the face in the whole photo, including the strip
-        // the picker covers. On a short screen that parks the mouth under the bar.
-        let clear = bounds.height - topInset - bottomInset
-        if bottomInset > 8, clear < bounds.height * 0.62 {
-            contentOffset.y += (bottomInset - topInset) / 2
+        // Keep the whole head in the clear area above the floating face bar.
+        if bottomInset > 8 {
+            contentOffset.y += bottomInset * 0.35
         }
     }
 
     private func placeBoxes() {
-        guard fittedSize.width > 1 else { return }
+        boxes.frame = bounds
+        bringSubviewToFront(boxes)
+        guard fittedSize.width > 1 else {
+            boxes.boxes = []
+            return
+        }
+        // Where the photo is actually drawn. Going through the window picks up
+        // the scroll view's inset, which a direct convert misses, so the boxes
+        // stay on the faces instead of in the band above the picture.
+        let imageFrame: CGRect
+        if let window {
+            let inWindow = imageView.convert(imageView.bounds, to: window)
+            imageFrame = convert(inWindow, from: window).offsetBy(dx: contentInset.left, dy: contentInset.top)
+        } else {
+            imageFrame = imageView.convert(imageView.bounds, to: self).offsetBy(dx: contentInset.left, dy: contentInset.top)
+        }
+        guard imageFrame.width > 1, imageFrame.height > 1 else {
+            boxes.boxes = []
+            return
+        }
         boxes.boxes = faces.map { face in
             let content = LayoutGuide.faceContentRect(
                 normalizedTopLeft: face.hotspot,
                 fitWidth: Double(fittedSize.width),
                 fitHeight: Double(fittedSize.height)
             )
+            let rect = CGRect(
+                x: imageFrame.minX + content.x / fittedSize.width * imageFrame.width,
+                y: imageFrame.minY + content.y / fittedSize.height * imageFrame.height,
+                width: content.width / fittedSize.width * imageFrame.width,
+                height: content.height / fittedSize.height * imageFrame.height
+            )
             return FaceBoxOverlay.Box(
-                rect: CGRect(x: content.x, y: content.y, width: content.width, height: content.height),
+                rect: rect,
                 number: face.number,
                 selected: face.id == focusIdentity
             )
@@ -457,13 +447,12 @@ private final class ZoomScrollView: UIScrollView, UIScrollViewDelegate, UIGestur
     }
 
     func scrollViewDidZoom(_ scrollView: UIScrollView) {
-        boxes.frame = imageView.frame
         placeBoxes()
         centerIfSmaller()
     }
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
-        boxes.frame = imageView.frame
+        placeBoxes()
     }
 
     func centerIfSmaller() {
@@ -471,16 +460,22 @@ private final class ZoomScrollView: UIScrollView, UIScrollViewDelegate, UIGestur
         centering = true
         defer { centering = false }
         let spareW = max(0, (bounds.width - contentSize.width) / 2)
-        let usableH = max(0, bounds.height - topInset - bottomInset)
-        let spareH = max(0, (usableH - contentSize.height) / 2)
-        let inset = UIEdgeInsets(
-            top: topInset + spareH,
-            left: spareW,
-            bottom: bottomInset + spareH,
-            right: spareW
-        )
+        // Sit the picture on the control band. Spare space stays above it,
+        // behind the glass buttons, not as a gap under the photo.
+        let spareH = max(0, bounds.height - contentSize.height)
+        let inset = UIEdgeInsets(top: spareH, left: spareW, bottom: 0, right: spareW)
         if inset != contentInset {
             contentInset = inset
+        }
+        if contentSize.height < bounds.height - 1 || contentSize.width < bounds.width - 1 {
+            let pinned = CGPoint(x: -inset.left, y: -inset.top)
+            if abs(contentOffset.x - pinned.x) > 0.5 || abs(contentOffset.y - pinned.y) > 0.5 {
+                contentOffset = pinned
+            }
+        }
+        placeBoxes()
+        DispatchQueue.main.async { [weak self] in
+            self?.placeBoxes()
         }
     }
 
@@ -537,30 +532,63 @@ private final class FaceBoxOverlay: UIView {
     }
 
     override func draw(_ rect: CGRect) {
-        for box in boxes {
+        let badge: CGFloat = 22
+        let centers = badgeCenters(badge: badge)
+        for (box, center) in zip(boxes, centers) {
             let color = box.selected ? UIColor.tintColor : UIColor.white
-            let path = UIBezierPath(roundedRect: box.rect, cornerRadius: 8)
-            color.withAlphaComponent(box.selected ? 0.12 : 0.02).setFill()
-            path.fill()
+            let path = UIBezierPath(roundedRect: box.rect, cornerRadius: 10)
             color.setStroke()
-            path.lineWidth = box.selected ? 2.5 : 1.5
+            path.lineWidth = box.selected ? 2.5 : 2
             path.stroke()
 
-            let badge = CGRect(x: box.rect.maxX - 9, y: box.rect.minY - 9, width: 18, height: 18)
-            let badgePath = UIBezierPath(ovalIn: badge)
-            UIColor.black.withAlphaComponent(0.72).setFill()
-            badgePath.fill()
+            let badgeRect = CGRect(x: center.x - badge / 2, y: center.y - badge / 2, width: badge, height: badge)
+            UIColor.black.withAlphaComponent(0.82).setFill()
+            UIBezierPath(ovalIn: badgeRect).fill()
             let text = "\(box.number)" as NSString
             let style = NSMutableParagraphStyle()
             style.alignment = .center
+            let font = UIFont.systemFont(ofSize: 12, weight: .bold)
+            let textRect = badgeRect.offsetBy(dx: 0, dy: (badge - font.lineHeight) / 2)
             text.draw(
-                in: badge.offsetBy(dx: 0, dy: 1),
+                in: textRect,
                 withAttributes: [
-                    .font: UIFont.systemFont(ofSize: 11, weight: .bold),
+                    .font: font,
                     .foregroundColor: UIColor.white,
                     .paragraphStyle: style
                 ]
             )
         }
+    }
+
+    /// Small badges sit just above the box. Neighbors slide apart so a number
+    /// never lands on the next face.
+    private func badgeCenters(badge: CGFloat) -> [CGPoint] {
+        var centers = boxes.map { box in
+            CGPoint(x: box.rect.midX, y: box.rect.minY - badge * 0.65)
+        }
+        for _ in 0..<10 {
+            for i in centers.indices {
+                for j in centers.indices where j > i {
+                    let dx = centers[j].x - centers[i].x
+                    let dy = centers[j].y - centers[i].y
+                    guard abs(dx) < badge + 4, abs(dy) < badge else { continue }
+                    let push = ((badge + 4) - abs(dx)) / 2 + 1
+                    if dx >= 0 {
+                        centers[i].x -= push
+                        centers[j].x += push
+                    } else {
+                        centers[i].x += push
+                        centers[j].x -= push
+                    }
+                }
+            }
+        }
+        for index in centers.indices {
+            if centers[index].y < badge / 2 {
+                centers[index].y = boxes[index].rect.minY + badge * 0.7
+                centers[index].x = boxes[index].rect.maxX + badge * 0.6
+            }
+        }
+        return centers
     }
 }

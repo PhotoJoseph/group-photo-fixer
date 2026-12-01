@@ -580,23 +580,23 @@ final class SessionModel {
                 try? await Task.sleep(nanoseconds: 800_000_000)
             }
             try? await Task.sleep(nanoseconds: 1_200_000_000)
-            captureWindow("01-review", to: folder)
+            await captureWindow("01-review", to: folder)
             showsScoreInfo = true
             try? await Task.sleep(nanoseconds: 700_000_000)
-            captureWindow("02-score-info", to: folder)
+            await captureWindow("02-score-info", to: folder)
             showsScoreInfo = false
             try? await Task.sleep(nanoseconds: 400_000_000)
             for person in people {
                 selectPerson(person.id)
                 try? await Task.sleep(nanoseconds: 900_000_000)
-                captureWindow("03-face-\(displayNumber(for: person.id))-tap", to: folder)
+                await captureWindow("03-face-\(displayNumber(for: person.id))-tap", to: folder)
             }
             if let first = people.first {
                 selectPerson(first.id)
                 try? await Task.sleep(nanoseconds: 700_000_000)
                 stepSelection(by: -1)
                 try? await Task.sleep(nanoseconds: 900_000_000)
-                captureWindow("04-wrap-to-face-\(displayNumber(for: selectedPersonID ?? -1))", to: folder)
+                await captureWindow("04-wrap-to-face-\(displayNumber(for: selectedPersonID ?? -1))", to: folder)
             }
             if shots.count > 1 {
                 selectedPersonID = nil
@@ -607,13 +607,16 @@ final class SessionModel {
                     try? await Task.sleep(nanoseconds: 500_000_000)
                 }
                 try? await Task.sleep(nanoseconds: 600_000_000)
-                captureWindow("05-shot-2-selected", to: folder)
+                await captureWindow("05-shot-2-selected", to: folder)
             }
             try? Data("done".utf8).write(to: folder.appendingPathComponent("done.txt"))
         }
     }
 
-    private func captureWindow(_ name: String, to folder: URL) {
+    private func captureWindow(_ name: String, to folder: URL) async {
+        // Holds this frame so a simulator screenshot can grab the real glass.
+        try? name.write(to: folder.appendingPathComponent("stage.txt"), atomically: true, encoding: .utf8)
+        try? await Task.sleep(nanoseconds: 700_000_000)
         let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
         guard let window = scenes.flatMap(\.windows).first(where: \.isKeyWindow) ?? scenes.flatMap(\.windows).first else { return }
         let format = UIGraphicsImageRendererFormat()
