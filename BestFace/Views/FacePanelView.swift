@@ -96,8 +96,11 @@ struct FacePanelView: View {
                     }
                 }
                 .padding(.vertical, 2)
+                .padding(.trailing, 8)
             }
+            .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func chip(person: ReviewPerson, number: Int) -> some View {
@@ -140,8 +143,11 @@ struct FacePanelView: View {
                         .accessibilityAddTraits(isBase ? .isSelected : [])
                     }
                 }
+                .padding(.trailing, 8)
             }
+            .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 

@@ -661,6 +661,68 @@ struct FaceLandmarkMap: Equatable, Sendable {
         return outline
     }
 
+    /// Brows to chin. The jaw edge, ears, hair, and neck stay outside.
+    func innerFaceOutline() -> [Point2D] {
+        guard jaw.count >= 5, let leftEye, let rightEye else { return skinOutline() }
+        let span = max(leftEye.distance(to: rightEye), 1)
+        let cheek = jaw.count > 8 ? Array(jaw.dropFirst(2).dropLast(2)) : Array(jaw.dropFirst(1).dropLast(1))
+        guard cheek.count >= 3 else { return skinOutline() }
+        let mid = Point2D(x: (leftEye.x + rightEye.x) / 2, y: (leftEye.y + rightEye.y) / 2)
+        let center = nose ?? mid
+        let inner = cheek.map { point in
+            Point2D(
+                x: center.x + (point.x - center.x) * 0.72,
+                y: center.y + (point.y - center.y) * 0.78
+            )
+        }
+        var upX = 0.0
+        var upY = 1.0
+        if let nose {
+            upX = mid.x - nose.x
+            upY = mid.y - nose.y
+            let length = max((upX * upX + upY * upY).squareRoot(), 1)
+            upX /= length
+            upY /= length
+        }
+        let acrossX = (rightEye.x - leftEye.x) / span
+        let acrossY = (rightEye.y - leftEye.y) / span
+        let lift = span * 0.16
+        let half = span * 0.48
+        let browCenter = Point2D(x: mid.x + upX * lift, y: mid.y + upY * lift)
+        let browLeft = Point2D(x: browCenter.x - acrossX * half, y: browCenter.y - acrossY * half)
+        let browRight = Point2D(x: browCenter.x + acrossX * half, y: browCenter.y + acrossY * half)
+        var outline = inner
+        if let last = inner.last, last.distance(to: browRight) <= last.distance(to: browLeft) {
+            outline.append(browRight)
+            outline.append(browCenter)
+            outline.append(browLeft)
+        } else {
+            outline.append(browLeft)
+            outline.append(browCenter)
+            outline.append(browRight)
+        }
+        return outline
+    }
+
+    /// Just the eyes and the mouth, for a swap whose full face seam does not hold.
+    func eyesAndMouthOutline() -> [Point2D] {
+        var points: [Point2D] = []
+        if let leftEye { points.append(leftEye) }
+        if let rightEye { points.append(rightEye) }
+        if let mouthLeft { points.append(mouthLeft) }
+        if let mouthRight { points.append(mouthRight) }
+        if let mouthBottom { points.append(mouthBottom) }
+        if let mouthCenter { points.append(mouthCenter) }
+        guard points.count >= 3 else { return [] }
+        let center = Point2D(
+            x: points.map(\.x).reduce(0, +) / Double(points.count),
+            y: points.map(\.y).reduce(0, +) / Double(points.count)
+        )
+        return points.map { point in
+            Point2D(x: center.x + (point.x - center.x) * 1.45, y: center.y + (point.y - center.y) * 1.45)
+        }
+    }
+
     /// Eyes, nose, jaw, and forehead. The mouth is left out so an open smile
     /// does not drag the rest of the face, and is not warped on its own.
     func stableCorrespondence(with destination: FaceLandmarkMap) -> (source: [Point2D], destination: [Point2D]) {

@@ -95,6 +95,32 @@ final class FaceMatcherTests: XCTestCase {
         XCTAssertNil(people[1].appearance[0])
     }
 
+    func testAPersonNeverReceivesAnotherPersonsFace() {
+        let woman = FaceFeatures(
+            x: 0.30, y: 0.5, width: 0.12, height: 0.16, eyeSpacing: 0.35,
+            embedding: [1, 0], registered: true
+        )
+        let boy = FaceFeatures(
+            x: 0.62, y: 0.5, width: 0.10, height: 0.13, eyeSpacing: 0.35,
+            embedding: [0, 1], registered: true
+        )
+        // They step toward each other. Position alone would give the woman the boy.
+        let boyCloserToHer = FaceFeatures(
+            x: 0.40, y: 0.5, width: 0.10, height: 0.13, eyeSpacing: 0.35,
+            embedding: [0, 1], registered: true
+        )
+        let womanFarther = FaceFeatures(
+            x: 0.48, y: 0.5, width: 0.12, height: 0.16, eyeSpacing: 0.35,
+            embedding: [1, 0], registered: true
+        )
+        let people = FaceMatcher.match(shots: [[woman, boy], [boyCloserToHer, womanFarther]])
+        XCTAssertEqual(people.count, 2)
+        XCTAssertEqual(people[0].appearance[1], 1)
+        XCTAssertEqual(people[1].appearance[1], 0)
+        let used = Set(people.compactMap { $0.appearance[1] })
+        XCTAssertEqual(used, Set([0, 1]))
+    }
+
     func testAnEmptyBurstMatchesNobody() {
         XCTAssertEqual(FaceMatcher.match(shots: []), [])
         XCTAssertEqual(FaceMatcher.match(shots: [[], []]), [])

@@ -1,6 +1,7 @@
 import CoreGraphics
 import Foundation
 import simd
+import Vision
 
 enum PipelineEvent: Sendable {
     case status(String)
@@ -119,6 +120,7 @@ enum PhotoPipeline {
 
         progress("Lining up the shots…")
         var toReference: [simd_float3x3] = []
+        var registered = [Bool](repeating: true, count: images.count)
         var alignmentFailures = 0
         for (index, image) in images.enumerated() {
             try Task.checkCancellation()
@@ -126,10 +128,12 @@ enum PhotoPipeline {
                 toReference.append(ImageAlignment.identity)
                 continue
             }
+            // Whole-shot registration. Faces are compared only after this warp.
             if let warp = ImageAlignment.homography(from: image, to: images[0]) {
                 toReference.append(warp)
             } else {
                 alignmentFailures += 1
+                registered[index] = false
                 toReference.append(ImageAlignment.identity)
             }
         }
@@ -137,8 +141,11 @@ enum PhotoPipeline {
         var features: [[FaceFeatures]] = []
         for index in images.indices {
             let warp = toReference[index]
-            let shotFeatures = faces[index].map { face in
-                alignedFeatures(face, in: images[index], warp: warp, reference: images[0])
+            let shotFeatures = faces[index].map { face -> FaceFeatures in
+                var feature = alignedFeatures(face, in: images[index], warp: warp, reference: images[0])
+                feature.embedding = appearancePrint(image: images[index], face: face)
+                feature.registered = registered[index]
+                return feature
             }
             features.append(shotFeatures)
         }
@@ -341,6 +348,7 @@ enum PhotoPipeline {
         // Full size uses the same single warp. A mesh fitted on the preview is not scaled.
         scaled.mesh = []
         scaled.maskContour = swap.maskContour.map { Point2D(x: $0.x * baseX, y: $0.y * baseY) }
+        scaled.eyesMouthContour = swap.eyesMouthContour.map { Point2D(x: $0.x * baseX, y: $0.y * baseY) }
         scaled.destinationBox = Rect2D(
             x: swap.destinationBox.x * baseX,
             y: swap.destinationBox.y * baseY,
@@ -461,7 +469,7 @@ enum PhotoPipeline {
                 homography: homography,
                 faceWidth: baseFace.pixelEllipse.width
             )
-        let contour = baseFace.landmarks.skinOutline()
+        let contour = baseFace.landmarks.innerFaceOutline()
         return PreparedSwap(
             personID: personID,
             shotIndex: shot,
@@ -469,6 +477,7 @@ enum PhotoPipeline {
             placement: placement,
             mesh: mesh,
             maskContour: contour.count >= 3 ? contour : [],
+            eyesMouthContour: baseFace.landmarks.eyesAndMouthOutline(),
             destinationBox: baseFace.pixelEllipse,
             residual: residual,
             acceptable: acceptable,
@@ -526,6 +535,44 @@ enum PhotoPipeline {
             placement: placement,
             side: 200
         ) ?? Data()
+    }
+
+    /// A short appearance vector for one face, so two nearby people are not swapped.
+    private static func appearancePrint(image: CGImage, face: ReadFace) -> [Double] {
+        let box = paddedFaceCrop(topLeftNormalized(face.visionBox))
+        let pixel = CGRect(
+            x: box.x * Double(image.width),
+            y: box.y * Double(image.height),
+            width: box.width * Double(image.width),
+            height: box.height * Double(image.height)
+        ).integral
+        let bounds = CGRect(x: 0, y: 0, width: image.width, height: image.height)
+        let crop = pixel.intersection(bounds)
+        guard crop.width > 8, crop.height > 8, let faceImage = image.cropping(to: crop) else { return [] }
+        let request = VNGenerateImageFeaturePrintRequest()
+        let handler = VNImageRequestHandler(cgImage: faceImage, orientation: .up, options: [:])
+        guard (try? handler.perform([request])) != nil,
+              let observation = request.results?.first as? VNFeaturePrintObservation,
+              observation.elementCount > 0 else {
+            return []
+        }
+        let values: [Double]
+        if observation.elementType == .float {
+            values = observation.data.withUnsafeBytes { raw in
+                let floats = raw.bindMemory(to: Float.self)
+                return floats.prefix(observation.elementCount).map(Double.init)
+            }
+        } else if observation.elementType == .double {
+            values = observation.data.withUnsafeBytes { raw in
+                let doubles = raw.bindMemory(to: Double.self)
+                return Array(doubles.prefix(observation.elementCount))
+            }
+        } else {
+            return []
+        }
+        let length = values.reduce(0.0) { $0 + $1 * $1 }.squareRoot()
+        guard length > 0.000_01 else { return [] }
+        return values.map { $0 / length }
     }
 
     private static func alignedFeatures(

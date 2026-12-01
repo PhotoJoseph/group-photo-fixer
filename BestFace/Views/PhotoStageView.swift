@@ -384,11 +384,18 @@ private final class ZoomScrollView: UIScrollView, UIScrollViewDelegate, UIGestur
             y: content.y,
             width: max(1, content.width),
             height: max(1, content.height)
-        ).insetBy(dx: -content.width * 0.75, dy: -content.height * 0.85)
-        zoom(to: rect, animated: pending.animated)
-        // Keep the whole head in the clear area above the floating face bar.
-        if bottomInset > 8 {
-            contentOffset.y += bottomInset * 0.35
+        ).insetBy(dx: -content.width * 1.2, dy: -content.height * 1.45)
+        zoom(to: rect, animated: false)
+        // A face zoom that fills the screen crops the chin and goes soft.
+        if zoomScale > 3 {
+            setZoomScale(3, animated: false)
+        }
+        // Sit the whole head in the open band, under the buttons and above the face bar.
+        let faceCenterY = content.midY * zoomScale
+        let clearCenter = topInset + max(0, bounds.height - topInset - bottomInset) / 2
+        contentOffset.y = faceCenterY - clearCenter
+        if pending.animated {
+            // zoom(to:) already moved there; the offset above is the resting place.
         }
     }
 

@@ -9,6 +9,10 @@ struct FaceFeatures: Equatable, Sendable {
     var height: Double
     /// Eye-center distance divided by face width. Nil when the eyes were not found.
     var eyeSpacing: Double?
+    /// Appearance of this face. Empty when it was not measured. Compared as a tiebreak.
+    var embedding: [Double] = []
+    /// False when the whole shot could not be registered, so position is a guess.
+    var registered: Bool = true
 }
 
 struct MatchedPerson: Equatable, Sendable, Identifiable {
@@ -50,13 +54,11 @@ enum FaceMatcher {
             var freePeople = Set(people.indices)
             var freeFaces = Set(faces.indices)
 
-            assign(faces: faces, people: &people, freePeople: &freePeople, freeFaces: &freeFaces, shotIndex: shotIndex) { anchor, candidate in
-                anchor.distance(to: candidate) <= primaryDistance
-            }
-            assign(faces: faces, people: &people, freePeople: &freePeople, freeFaces: &freeFaces, shotIndex: shotIndex) { anchor, candidate in
-                guard anchor.distance(to: candidate) <= fallbackDistance else { return false }
-                guard sizesMatch(anchor, candidate) else { return false }
-                return eyeSpacingAllows(anchor, candidate)
+            let chosen = optimalAssignment(people: people, faces: faces, freePeople: freePeople, freeFaces: freeFaces)
+            for (personIndex, faceIndex) in chosen {
+                people[personIndex].appearance[shotIndex] = faceIndex
+                freePeople.remove(personIndex)
+                freeFaces.remove(faceIndex)
             }
 
             let leftovers = freeFaces.sorted { faces[$0].x < faces[$1].x }
@@ -70,31 +72,116 @@ enum FaceMatcher {
         }
     }
 
-    private static func assign(
+    /// One face goes to one person. Position decides. An appearance vector
+    /// breaks a tie, and rejects a nearby face that is clearly someone else.
+    private static func optimalAssignment(
+        people: [Builder],
         faces: [FaceFeatures],
-        people: inout [Builder],
-        freePeople: inout Set<Int>,
-        freeFaces: inout Set<Int>,
-        shotIndex: Int,
-        allows: (FaceFeatures, FaceFeatures) -> Bool
-    ) {
-        var pairs: [(person: Int, face: Int, distance: Double)] = []
-        for personIndex in freePeople {
-            for faceIndex in freeFaces {
-                let anchor = people[personIndex].anchor
-                let candidate = faces[faceIndex]
-                if allows(anchor, candidate) {
-                    pairs.append((personIndex, faceIndex, anchor.distance(to: candidate)))
-                }
+        freePeople: Set<Int>,
+        freeFaces: Set<Int>
+    ) -> [(Int, Int)] {
+        let persons = freePeople.sorted()
+        let candidates = freeFaces.sorted()
+        guard !persons.isEmpty, !candidates.isEmpty else { return [] }
+        var costs = Array(repeating: Array(repeating: Double?.none, count: candidates.count), count: persons.count)
+        for (row, personIndex) in persons.enumerated() {
+            for (column, faceIndex) in candidates.enumerated() {
+                costs[row][column] = cost(people[personIndex].anchor, faces[faceIndex])
             }
         }
-        pairs.sort { $0.distance < $1.distance }
-        for pair in pairs {
-            guard freePeople.contains(pair.person), freeFaces.contains(pair.face) else { continue }
-            people[pair.person].appearance[shotIndex] = pair.face
-            freePeople.remove(pair.person)
-            freeFaces.remove(pair.face)
+        return assign(costs: costs).map { (persons[$0.0], candidates[$0.1]) }
+    }
+
+    /// Lowest total cost, each person and each face used at most once.
+    /// A person is left out only when every remaining face is forbidden.
+    private static func assign(costs: [[Double?]]) -> [(Int, Int)] {
+        let rows = costs.count
+        let columns = costs.first?.count ?? 0
+        guard rows > 0, columns > 0, columns <= 16 else { return [] }
+        let masks = 1 << columns
+        var cost = Array(repeating: Double.infinity, count: masks)
+        var choice = Array(repeating: -2, count: rows * masks)
+        cost[0] = 0
+        for row in 0..<rows {
+            var nextCost = Array(repeating: Double.infinity, count: masks)
+            var nextChoice = Array(repeating: -2, count: rows * masks)
+            for mask in 0..<masks where cost[mask].isFinite {
+                var placed = false
+                for column in 0..<columns where mask & (1 << column) == 0 {
+                    guard let edge = costs[row][column] else { continue }
+                    placed = true
+                    let next = mask | (1 << column)
+                    let total = cost[mask] + edge
+                    if total < nextCost[next] {
+                        nextCost[next] = total
+                        nextChoice[row * masks + next] = column
+                    }
+                }
+                // Leaving someone out is much worse than a loose but allowed match,
+                // so a real pairing wins whenever one exists.
+                if !placed, cost[mask] + 10 < nextCost[mask] {
+                    nextCost[mask] = cost[mask] + 10
+                    nextChoice[row * masks + mask] = -1
+                }
+            }
+            // Keep the choices recorded for earlier rows.
+            for index in choice.indices where choice[index] != -2 && nextChoice[index] == -2 {
+                nextChoice[index] = choice[index]
+            }
+            cost = nextCost
+            choice = nextChoice
         }
+        var bestMask = 0
+        var bestCost = Double.infinity
+        for mask in 0..<masks where cost[mask] < bestCost {
+            bestCost = cost[mask]
+            bestMask = mask
+        }
+        guard bestCost.isFinite else { return [] }
+        var pairs: [(Int, Int)] = []
+        var mask = bestMask
+        for row in stride(from: rows - 1, through: 0, by: -1) {
+            let column = choice[row * masks + mask]
+            if column >= 0 {
+                pairs.append((row, column))
+                mask &= ~(1 << column)
+            }
+        }
+        return pairs
+    }
+
+    private static func cost(_ anchor: FaceFeatures, _ candidate: FaceFeatures) -> Double? {
+        let position = anchor.distance(to: candidate)
+        let appearance = embeddingDistance(anchor.embedding, candidate.embedding)
+        if !anchor.registered || !candidate.registered {
+            guard let appearance, appearance < 0.35 else { return nil }
+            return appearance
+        }
+        if let appearance, appearance > 0.55, position > 0.04 {
+            return nil
+        }
+        if position <= primaryDistance {
+            return position + (appearance ?? 0) * 0.35
+        }
+        guard position <= fallbackDistance else { return nil }
+        guard sizesMatch(anchor, candidate), eyeSpacingAllows(anchor, candidate) else { return nil }
+        return position + (appearance ?? 0) * 0.35
+    }
+
+    /// 0 is the same appearance, 1 is unrelated. Nil when either face has no vector.
+    private static func embeddingDistance(_ anchor: [Double], _ candidate: [Double]) -> Double? {
+        guard !anchor.isEmpty, anchor.count == candidate.count else { return nil }
+        var dot = 0.0
+        var anchorLength = 0.0
+        var candidateLength = 0.0
+        for index in anchor.indices {
+            dot += anchor[index] * candidate[index]
+            anchorLength += anchor[index] * anchor[index]
+            candidateLength += candidate[index] * candidate[index]
+        }
+        let scale = (anchorLength * candidateLength).squareRoot()
+        guard scale > 0.000_01 else { return nil }
+        return min(1, max(0, 1 - dot / scale))
     }
 
     private static func sizesMatch(_ anchor: FaceFeatures, _ candidate: FaceFeatures) -> Bool {

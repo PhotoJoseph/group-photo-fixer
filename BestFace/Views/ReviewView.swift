@@ -46,12 +46,6 @@ struct ReviewView: View {
                                     .padding(.top, proxy.safeAreaInsets.top + 8)
                             }
                         }
-                        .overlay(alignment: .top) {
-                            if !session.photoChromeHidden {
-                                beforeAfterButton
-                                    .padding(.top, proxy.safeAreaInsets.top + 8)
-                            }
-                        }
                         .overlay(alignment: .topTrailing) {
                             if !session.photoChromeHidden {
                                 trailingButtons
@@ -122,6 +116,7 @@ extension ReviewView {
     @ViewBuilder
     private var trailingButtons: some View {
         let row = HStack(spacing: 8) {
+            beforeAfterButton
             Button(role: .destructive) {
                 session.requestStartOver()
             } label: {

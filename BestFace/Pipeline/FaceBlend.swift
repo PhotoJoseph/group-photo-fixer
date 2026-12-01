@@ -12,8 +12,10 @@ struct PreparedSwap: Sendable, Equatable {
     /// Maps a base pixel back into the landmark fit, before a small registration nudge.
     var placement: Homography2D
     var mesh: [MeshTriangle]
-    /// Outline of the base face, including the forehead.
+    /// Inner face, brows to chin. Hair, ears, jaw edge, and neck stay out.
     var maskContour: [Point2D]
+    /// Eyes and mouth only. Used when the full inner-face seam does not hold.
+    var eyesMouthContour: [Point2D] = []
     var destinationBox: Rect2D
     var residual: Double
     var acceptable: Bool
@@ -58,14 +60,24 @@ enum FaceBlend {
         ), let solid = rasterMask(contour: localContour, bounds: local, width: warped.width, height: warped.height) else {
             return base
         }
-        let erodeRadius = max(2, Int((faceWidth * 0.045).rounded()))
-        let eroded = erode(solid, width: warped.width, height: warped.height, radius: erodeRadius)
-        let softened = blur(eroded, width: warped.width, height: warped.height, radius: max(2, Int((faceWidth * 0.045).rounded())))
-        // Feather stays inside the jaw. It must not bleed out into the hair.
-        let mask = zip(softened, solid).map { $0 * $1 }
-        let ring = blur(solid, width: warped.width, height: warped.height, radius: max(feather, Int((faceWidth * 0.08).rounded())))
-        matchColor(&warped, solid: solid, ring: ring, base: canvas, bounds: local)
-        blend(warped, mask: mask, onto: &canvas, bounds: local)
+        let erodeRadius = max(1, Int((faceWidth * 0.02).rounded()))
+        let inner = erode(solid, width: warped.width, height: warped.height, radius: erodeRadius)
+        // The shared background around this face, then this person's own skin.
+        matchBackground(&warped, solid: inner, base: canvas, bounds: local)
+        matchFace(&warped, solid: inner, base: canvas, bounds: local)
+        let seam = seamDelta(warped: warped, base: canvas, mask: inner, bounds: local)
+        let landmarksMiss = swap.residual > faceWidth * 0.12
+        let useEyesAndMouth = (seam > 11 || landmarksMiss) && swap.eyesMouthContour.count >= 3
+        let chosenContour = useEyesAndMouth
+            ? swap.eyesMouthContour.map { Point2D(x: $0.x - bounds.x, y: $0.y - bounds.y) }
+            : localContour
+        guard let chosenSolid = rasterMask(contour: chosenContour, bounds: local, width: warped.width, height: warped.height) else {
+            return base
+        }
+        let chosen = erode(chosenSolid, width: warped.width, height: warped.height, radius: max(1, erodeRadius / 2))
+        // Same mask shape for the preview and the full-size save. The pyramid
+        // blends the seam instead of a feather that spills into the hair.
+        laplacianBlend(warped, mask: chosen, onto: &canvas, bounds: local)
         guard let patch = canvas.makeImage() else { return base }
         return draw(patch: patch, onto: base, yUp: bounds) ?? base
     }
@@ -555,6 +567,96 @@ enum FaceBlend {
                 )
             }
         }
+    }
+
+    /// One shift for the whole window, learned from the pixels outside the face.
+    private static func matchBackground(
+        _ warped: inout PixelBuffer,
+        solid: [Float],
+        base: PixelBuffer,
+        bounds: Rect2D
+    ) {
+        let originX = Int(bounds.x.rounded())
+        let originY = Int(bounds.y.rounded())
+        var donorLabs: [(Double, Double, Double)] = []
+        var baseLabs: [(Double, Double, Double)] = []
+        for row in 0..<warped.height {
+            for column in 0..<warped.width where solid[row * warped.width + column] < 0.08 {
+                donorLabs.append(rgbToLab(warped.color(column: column, yUpRow: row)))
+                baseLabs.append(rgbToLab(base.color(x: originX + column, yUp: originY + row)))
+            }
+        }
+        guard donorLabs.count >= 24,
+              let donorStats = labStats(donorLabs),
+              let baseStats = labStats(baseLabs) else { return }
+        let shift = (
+            baseStats.0 - donorStats.0,
+            baseStats.2 - donorStats.2,
+            baseStats.4 - donorStats.4
+        )
+        for row in 0..<warped.height {
+            for column in 0..<warped.width {
+                let lab = rgbToLab(warped.color(column: column, yUpRow: row))
+                warped.set(
+                    column: column,
+                    yUpRow: row,
+                    color: labToRgb(lab.0 + shift.0, lab.1 + shift.1, lab.2 + shift.2)
+                )
+            }
+        }
+    }
+
+    /// This person's skin in the donor, matched to the same face in the base photo.
+    private static func matchFace(
+        _ warped: inout PixelBuffer,
+        solid: [Float],
+        base: PixelBuffer,
+        bounds: Rect2D
+    ) {
+        let originX = Int(bounds.x.rounded())
+        let originY = Int(bounds.y.rounded())
+        var donorLabs: [(Double, Double, Double)] = []
+        var baseLabs: [(Double, Double, Double)] = []
+        for row in 0..<warped.height {
+            for column in 0..<warped.width where solid[row * warped.width + column] > 0.6 {
+                donorLabs.append(rgbToLab(warped.color(column: column, yUpRow: row)))
+                baseLabs.append(rgbToLab(base.color(x: originX + column, yUp: originY + row)))
+            }
+        }
+        let donorSkin = withoutDarkHair(donorLabs)
+        let baseSkin = withoutDarkHair(baseLabs)
+        guard donorSkin.count >= 24, let donorStats = labStats(donorSkin), let baseStats = labStats(baseSkin) else { return }
+        for row in 0..<warped.height {
+            for column in 0..<warped.width where solid[row * warped.width + column] > 0.35 {
+                let lab = rgbToLab(warped.color(column: column, yUpRow: row))
+                let moved = (
+                    transfer(lab.0, from: donorStats.0, spread: donorStats.1, to: baseStats.0, spread: baseStats.1),
+                    transfer(lab.1, from: donorStats.2, spread: donorStats.3, to: baseStats.2, spread: baseStats.3),
+                    transfer(lab.2, from: donorStats.4, spread: donorStats.5, to: baseStats.4, spread: baseStats.5)
+                )
+                warped.set(column: column, yUpRow: row, color: labToRgb(moved.0, moved.1, moved.2))
+            }
+        }
+    }
+
+    /// How far the donor and the base disagree along the edge of the mask.
+    private static func seamDelta(warped: PixelBuffer, base: PixelBuffer, mask: [Float], bounds: Rect2D) -> Double {
+        let originX = Int(bounds.x.rounded())
+        let originY = Int(bounds.y.rounded())
+        var total = 0.0
+        var count = 0
+        for row in 0..<warped.height {
+            for column in 0..<warped.width {
+                let weight = mask[row * warped.width + column]
+                guard weight > 0.15, weight < 0.55 else { continue }
+                let donor = rgbToLab(warped.color(column: column, yUpRow: row)).0
+                let underneath = rgbToLab(base.color(x: originX + column, yUp: originY + row)).0
+                total += abs(donor - underneath)
+                count += 1
+            }
+        }
+        guard count > 12 else { return 0 }
+        return total / Double(count)
     }
 
     /// Shifts the donor face so its light and color match the skin around the base face.
