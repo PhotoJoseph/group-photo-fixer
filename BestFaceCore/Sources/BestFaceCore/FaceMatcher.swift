@@ -93,7 +93,9 @@ enum FaceMatcher {
     }
 
     /// Lowest total cost, each person and each face used at most once.
-    /// A person is left out only when every remaining face is forbidden.
+    /// Leaving a person unmatched is expensive, so a real pairing wins whenever
+    /// one exists. The skip has to stay available even when a loose leftover
+    /// face is still allowed, or the last person can lose a face that is theirs.
     private static func assign(costs: [[Double?]]) -> [(Int, Int)] {
         let rows = costs.count
         let columns = costs.first?.count ?? 0
@@ -106,10 +108,8 @@ enum FaceMatcher {
             var nextCost = Array(repeating: Double.infinity, count: masks)
             var nextChoice = Array(repeating: -2, count: rows * masks)
             for mask in 0..<masks where cost[mask].isFinite {
-                var placed = false
                 for column in 0..<columns where mask & (1 << column) == 0 {
                     guard let edge = costs[row][column] else { continue }
-                    placed = true
                     let next = mask | (1 << column)
                     let total = cost[mask] + edge
                     if total < nextCost[next] {
@@ -119,7 +119,7 @@ enum FaceMatcher {
                 }
                 // Leaving someone out is much worse than a loose but allowed match,
                 // so a real pairing wins whenever one exists.
-                if !placed, cost[mask] + 10 < nextCost[mask] {
+                if cost[mask] + 10 < nextCost[mask] {
                     nextCost[mask] = cost[mask] + 10
                     nextChoice[row * masks + mask] = -1
                 }

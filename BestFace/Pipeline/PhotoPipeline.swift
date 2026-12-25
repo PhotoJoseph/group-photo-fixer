@@ -348,7 +348,6 @@ enum PhotoPipeline {
         // Full size uses the same single warp. A mesh fitted on the preview is not scaled.
         scaled.mesh = []
         scaled.maskContour = swap.maskContour.map { Point2D(x: $0.x * baseX, y: $0.y * baseY) }
-        scaled.eyesMouthContour = swap.eyesMouthContour.map { Point2D(x: $0.x * baseX, y: $0.y * baseY) }
         scaled.destinationBox = Rect2D(
             x: swap.destinationBox.x * baseX,
             y: swap.destinationBox.y * baseY,
@@ -469,7 +468,7 @@ enum PhotoPipeline {
                 homography: homography,
                 faceWidth: baseFace.pixelEllipse.width
             )
-        let contour = baseFace.landmarks.innerFaceOutline()
+        let contour = baseFace.landmarks.skinOutline()
         return PreparedSwap(
             personID: personID,
             shotIndex: shot,
@@ -477,7 +476,6 @@ enum PhotoPipeline {
             placement: placement,
             mesh: mesh,
             maskContour: contour.count >= 3 ? contour : [],
-            eyesMouthContour: baseFace.landmarks.eyesAndMouthOutline(),
             destinationBox: baseFace.pixelEllipse,
             residual: residual,
             acceptable: acceptable,

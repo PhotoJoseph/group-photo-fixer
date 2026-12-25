@@ -126,6 +126,20 @@ final class FaceMatcherTests: XCTestCase {
         XCTAssertEqual(FaceMatcher.match(shots: [[], []]), [])
     }
 
+    func testAMissingFaceDoesNotStealTheLastPersonsMatch() {
+        // Seven people, then six. The person at 0.40 is the one who left.
+        // A later person at 0.70 must keep the face that is still theirs,
+        // even though 0.40 can loosely reach that leftover face.
+        let first = (0..<7).map { face(0.10 + Double($0) * 0.10) }
+        let second = [0.10, 0.20, 0.30, 0.50, 0.60, 0.70].map { face($0) }
+        let people = FaceMatcher.match(shots: [first, second])
+        XCTAssertEqual(people.count, 7)
+        XCTAssertNil(people[3].appearance[1])
+        XCTAssertEqual(people[6].appearance[1], 5)
+        XCTAssertEqual(people[0].appearance[1], 0)
+        XCTAssertEqual(people[5].appearance[1], 4)
+    }
+
     private func face(
         _ x: Double,
         y: Double = 0.5,
