@@ -80,9 +80,9 @@ struct ReviewView: View {
             .toolbarBackground(.hidden, for: .navigationBar)
             .toolbar(.hidden, for: .navigationBar)
             .modifier(InnerScreenReader(isOpen: $innerScreenOpen))
-            .confirmationDialog("Leave this photo?", isPresented: $confirmBack, titleVisibility: .visible) {
+            .alert("Leave this photo?", isPresented: $confirmBack) {
                 Button("Leave", role: .destructive) { session.backToPicker() }
-                Button("Stay", role: .cancel) {}
+                Button("Cancel", role: .cancel) {}
             } message: {
                 Text("You can make it again from the same pictures. Nothing has been saved, and your originals are unchanged.")
             }

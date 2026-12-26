@@ -11,8 +11,8 @@ struct PhotoStageView: View {
     var floatPicker = true
     @State private var holdingOriginal = false
 
-    /// One row of 72pt shots, floating on the picture. The zoom keeps the face above it.
-    private let pickerClearance: CGFloat = 108
+    /// One row of 72pt shots, floating on the picture. The zoom keeps the chin above it.
+    private let pickerClearance: CGFloat = 128
 
     var body: some View {
         let showOriginal = holdingOriginal || session.showingOriginal
@@ -28,6 +28,7 @@ struct PhotoStageView: View {
                         topInset: chrome ? topClearance : 0,
                         bottomInset: showPicker ? pickerClearance : 0,
                         faces: faceMarks,
+                        showsFaceMarks: LayoutGuide.faceMarksVisible(chromeHidden: session.photoChromeHidden),
                         focusID: session.selectedPersonID,
                         focus: session.selectedPerson?.hotspot,
                         onTap: { point in
@@ -116,51 +117,74 @@ struct PhotoStageView: View {
 /// or sits at the top of the side column. The 72pt pictures stay that size.
 struct FacePickerBar: View {
     @Bindable var session: SessionModel
+    /// Side column: header on top, every shot visible in a wrap underneath.
+    var stacked = false
 
     var body: some View {
         if let person = session.selectedPerson {
             let number = session.displayNumber(for: person.id)
-            HStack(spacing: 6) {
-                Button {
-                    session.stepSelection(by: -1)
-                } label: {
-                    Image(systemName: "chevron.left")
-                        .frame(width: 36, height: 32)
-                }
-                .accessibilityLabel("Previous face")
-                .disabled(session.people.count < 2)
-
-                Text("Face \(number)")
-                    .font(.headline)
-                    .lineLimit(1)
-                    .fixedSize()
-
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
+            if stacked {
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(spacing: 6) {
+                        stepButton(systemName: "chevron.left", delta: -1, label: "Previous face")
+                        Text("Face \(number)")
+                            .font(.headline)
+                            .lineLimit(1)
+                        stepButton(systemName: "chevron.right", delta: 1, label: "Next face")
+                        Spacer(minLength: 8)
+                        Button("Done") { session.selectedPersonID = nil }
+                            .fixedSize()
+                    }
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 76), spacing: 8)], alignment: .leading, spacing: 8) {
                         ForEach(person.versions) { version in
                             versionButton(version, personID: person.id)
                         }
                     }
                 }
-                .frame(minWidth: 72, maxWidth: 360)
+                .buttonStyle(.plain)
+                .padding(10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            } else {
+                HStack(spacing: 6) {
+                    stepButton(systemName: "chevron.left", delta: -1, label: "Previous face")
 
-                Button {
-                    session.stepSelection(by: 1)
-                } label: {
-                    Image(systemName: "chevron.right")
-                        .frame(width: 36, height: 32)
+                    Text("Face \(number)")
+                        .font(.headline)
+                        .lineLimit(1)
+                        .fixedSize()
+
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            ForEach(person.versions) { version in
+                                versionButton(version, personID: person.id)
+                            }
+                        }
+                    }
+                    .frame(minWidth: 72, maxWidth: 360)
+
+                    stepButton(systemName: "chevron.right", delta: 1, label: "Next face")
+
+                    Button("Done") { session.selectedPersonID = nil }
+                        .fixedSize()
                 }
-                .accessibilityLabel("Next face")
-                .disabled(session.people.count < 2)
-
-                Button("Done") { session.selectedPersonID = nil }
-                    .fixedSize()
+                .buttonStyle(.plain)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 6)
+                .nativeGlassCapsule()
             }
-            .buttonStyle(.plain)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 6)
-            .nativeGlassCapsule()
         }
+    }
+
+    private func stepButton(systemName: String, delta: Int, label: String) -> some View {
+        Button {
+            session.stepSelection(by: delta)
+        } label: {
+            Image(systemName: systemName)
+                .frame(width: 36, height: 32)
+        }
+        .accessibilityLabel(label)
+        .disabled(session.people.count < 2)
     }
 
     private func versionButton(_ version: FaceVersion, personID: Int) -> some View {
@@ -198,6 +222,7 @@ private struct ZoomablePhoto: UIViewRepresentable {
     var topInset: CGFloat
     var bottomInset: CGFloat
     var faces: [FaceMark]
+    var showsFaceMarks: Bool
     var focusID: Int?
     var focus: Rect2D?
     var onTap: (CGPoint) -> Void
@@ -220,6 +245,7 @@ private struct ZoomablePhoto: UIViewRepresentable {
         view.topInset = topInset
         view.bottomInset = bottomInset
         view.faces = faces
+        view.showsFaceMarks = showsFaceMarks
         let imageChanged = view.imageView.image !== image
         if imageChanged {
             view.imageView.image = image
@@ -261,6 +287,7 @@ private final class ZoomScrollView: UIScrollView, UIScrollViewDelegate, UIGestur
     var topInset: CGFloat = 0
     var bottomInset: CGFloat = 0
     var faces: [ZoomablePhoto.FaceMark] = []
+    var showsFaceMarks = true
     var focusRect: Rect2D?
     var fittedSize: CGSize = .zero
     private var appliedFit: CGSize = .zero
@@ -268,6 +295,9 @@ private final class ZoomScrollView: UIScrollView, UIScrollViewDelegate, UIGestur
     private var centering = false
     private var pendingFocus: (rect: Rect2D, animated: Bool)?
     private var lastBounds: CGSize = .zero
+    /// After the user pinches or pans, do not yank the photo back onto the face.
+    private var userMoved = false
+    private var displayLink: CADisplayLink?
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -348,12 +378,13 @@ private final class ZoomScrollView: UIScrollView, UIScrollViewDelegate, UIGestur
         }
         placeBoxes()
         centerIfSmaller()
-        if boundsChanged, focusRect != nil, pendingFocus == nil {
+        if boundsChanged, focusRect != nil, pendingFocus == nil, !userMoved {
             pendingFocus = (focusRect!, false)
         }
     }
 
     func zoomTo(normalized: Rect2D, animated: Bool) {
+        userMoved = false
         pendingFocus = (normalized, animated)
         relayout(resetZoom: false)
         applyPendingFocus()
@@ -362,6 +393,7 @@ private final class ZoomScrollView: UIScrollView, UIScrollViewDelegate, UIGestur
     func clearFocus(animated: Bool) {
         pendingFocus = nil
         focusRect = nil
+        userMoved = false
         setZoomScale(minimumZoomScale, animated: animated)
     }
 
@@ -390,54 +422,82 @@ private final class ZoomScrollView: UIScrollView, UIScrollViewDelegate, UIGestur
         if zoomScale > 3 {
             setZoomScale(3, animated: false)
         }
-        // Sit the whole head in the open band, under the buttons and above the face bar.
+        // Sit the head in the open band, then lift it if the chin would land
+        // under the floating chooser. The user can still pan afterward.
         let faceCenterY = content.midY * zoomScale
         let clearCenter = topInset + max(0, bounds.height - topInset - bottomInset) / 2
         contentOffset.y = faceCenterY - clearCenter
-        if pending.animated {
-            // zoom(to:) already moved there; the offset above is the resting place.
-        }
+        let chinShift = LayoutGuide.chinClearanceShift(
+            faceBottom: content.maxY * Double(zoomScale),
+            contentOffsetY: Double(contentOffset.y),
+            viewportHeight: Double(bounds.height),
+            bottomClearance: Double(bottomInset)
+        )
+        contentOffset.y += CGFloat(chinShift)
+        placeBoxes()
+    }
+
+    /// Photo rectangle in the overlay's drawing space, origin at the visible top-left.
+    /// Uses the live zoom scale and content offset so a pinch moves the boxes with the photo.
+    private func displayedImageFrame() -> CGRect {
+        let scale = zoomScale
+        let presented = canvas.layer.presentation()
+        let origin = presented?.frame.origin ?? canvas.frame.origin
+        let size = presented?.frame.size ?? CGSize(width: fittedSize.width * scale, height: fittedSize.height * scale)
+        let width = size.width > 1 ? size.width : fittedSize.width * scale
+        let height = size.height > 1 ? size.height : fittedSize.height * scale
+        return CGRect(
+            x: origin.x - contentOffset.x,
+            y: origin.y - contentOffset.y,
+            width: width,
+            height: height
+        )
     }
 
     private func placeBoxes() {
-        boxes.frame = bounds
+        boxes.frame = CGRect(origin: contentOffset, size: bounds.size)
+        boxes.isHidden = !showsFaceMarks
         bringSubviewToFront(boxes)
-        guard fittedSize.width > 1 else {
+        guard showsFaceMarks, fittedSize.width > 1 else {
             boxes.boxes = []
             return
         }
-        // Where the photo is actually drawn. Going through the window picks up
-        // the scroll view's inset, which a direct convert misses, so the boxes
-        // stay on the faces instead of in the band above the picture.
-        let imageFrame: CGRect
-        if let window {
-            let inWindow = imageView.convert(imageView.bounds, to: window)
-            imageFrame = convert(inWindow, from: window).offsetBy(dx: contentInset.left, dy: contentInset.top)
-        } else {
-            imageFrame = imageView.convert(imageView.bounds, to: self).offsetBy(dx: contentInset.left, dy: contentInset.top)
-        }
+        let imageFrame = displayedImageFrame()
         guard imageFrame.width > 1, imageFrame.height > 1 else {
             boxes.boxes = []
             return
         }
+        let drawn = Rect2D(
+            x: Double(imageFrame.minX),
+            y: Double(imageFrame.minY),
+            width: Double(imageFrame.width),
+            height: Double(imageFrame.height)
+        )
         boxes.boxes = faces.map { face in
-            let content = LayoutGuide.faceContentRect(
-                normalizedTopLeft: face.hotspot,
-                fitWidth: Double(fittedSize.width),
-                fitHeight: Double(fittedSize.height)
-            )
-            let rect = CGRect(
-                x: imageFrame.minX + content.x / fittedSize.width * imageFrame.width,
-                y: imageFrame.minY + content.y / fittedSize.height * imageFrame.height,
-                width: content.width / fittedSize.width * imageFrame.width,
-                height: content.height / fittedSize.height * imageFrame.height
-            )
+            let placed = LayoutGuide.faceOverlayRect(normalizedTopLeft: face.hotspot, imageFrame: drawn)
             return FaceBoxOverlay.Box(
-                rect: rect,
+                rect: CGRect(x: placed.x, y: placed.y, width: placed.width, height: placed.height),
                 number: face.number,
                 selected: face.id == focusIdentity
             )
         }
+    }
+
+    private func startTracking() {
+        guard displayLink == nil else { return }
+        let link = CADisplayLink(target: self, selector: #selector(trackLiveTransform))
+        link.add(to: .main, forMode: .common)
+        displayLink = link
+    }
+
+    private func stopTracking() {
+        displayLink?.invalidate()
+        displayLink = nil
+        placeBoxes()
+    }
+
+    @objc private func trackLiveTransform() {
+        placeBoxes()
     }
 
     private var focusIdentity: Int? {
@@ -460,6 +520,28 @@ private final class ZoomScrollView: UIScrollView, UIScrollViewDelegate, UIGestur
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
         placeBoxes()
+    }
+
+    func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
+        userMoved = true
+        startTracking()
+    }
+
+    func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
+        if !decelerate { stopTracking() }
+    }
+
+    func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) {
+        stopTracking()
+    }
+
+    func scrollViewWillBeginZooming(_ scrollView: UIScrollView, with view: UIView?) {
+        userMoved = true
+        startTracking()
+    }
+
+    func scrollViewDidEndZooming(_ scrollView: UIScrollView, with view: UIView?, atScale scale: CGFloat) {
+        stopTracking()
     }
 
     func centerIfSmaller() {

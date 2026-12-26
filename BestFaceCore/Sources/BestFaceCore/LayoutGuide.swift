@@ -217,6 +217,36 @@ enum LayoutGuide {
         Point2D(x: content.midX * zoom - offsetX, y: content.midY * zoom - offsetY)
     }
 
+    /// Face box in the same visible coordinates as the zoomed photo.
+    /// `imageFrame` is the photo as currently drawn, origin top-left.
+    static func faceOverlayRect(normalizedTopLeft: Rect2D, imageFrame: Rect2D) -> Rect2D {
+        Rect2D(
+            x: imageFrame.x + normalizedTopLeft.x * imageFrame.width,
+            y: imageFrame.y + normalizedTopLeft.y * imageFrame.height,
+            width: normalizedTopLeft.width * imageFrame.width,
+            height: normalizedTopLeft.height * imageFrame.height
+        )
+    }
+
+    /// Face boxes and numbers stay on the photo only while the review chrome is showing.
+    static func faceMarksVisible(chromeHidden: Bool) -> Bool {
+        !chromeHidden
+    }
+
+    /// Slide a zoomed face so its chin stays above the floating chooser.
+    /// Returns the extra downward content offset, in points. Zero when the chin already clears.
+    static func chinClearanceShift(
+        faceBottom: Double,
+        contentOffsetY: Double,
+        viewportHeight: Double,
+        bottomClearance: Double,
+        margin: Double = 10
+    ) -> Double {
+        let visibleBottom = faceBottom - contentOffsetY
+        let limit = viewportHeight - bottomClearance - margin
+        return max(0, visibleBottom - limit)
+    }
+
     /// Maps a top-left normalized face box onto the aspect-fit image.
     static func viewRect(
         normalizedTopLeft: Rect2D,

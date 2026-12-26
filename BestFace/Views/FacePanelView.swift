@@ -20,7 +20,7 @@ struct FacePanelView: View {
         ScrollView(.vertical, showsIndicators: false) {
             VStack(alignment: .leading, spacing: 6) {
                 if embedPicker, session.selectedPersonID != nil {
-                    FacePickerBar(session: session)
+                    FacePickerBar(session: session, stacked: true)
                 }
                 if noteInPanel && session.showsScoreInfo {
                     VStack(alignment: .leading, spacing: 8) {

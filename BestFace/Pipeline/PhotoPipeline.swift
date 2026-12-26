@@ -468,7 +468,8 @@ enum PhotoPipeline {
                 homography: homography,
                 faceWidth: baseFace.pixelEllipse.width
             )
-        let contour = baseFace.landmarks.skinOutline()
+        let alignedDonorJaw = donor.landmarks.jaw.map { homography.apply($0) }
+        let contour = baseFace.landmarks.skinOutline(coveringLowerJaw: alignedDonorJaw)
         return PreparedSwap(
             personID: personID,
             shotIndex: shot,

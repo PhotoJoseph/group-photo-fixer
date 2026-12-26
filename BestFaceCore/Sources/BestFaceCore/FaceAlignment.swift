@@ -661,6 +661,45 @@ struct FaceLandmarkMap: Equatable, Sendable {
         return outline
     }
 
+    /// Base skin outline, opened downward to the aligned donor chin when that
+    /// chin drops below the base jaw. The extra reach is capped so a collar
+    /// stays outside the paste.
+    func skinOutline(coveringLowerJaw alignedDonorJaw: [Point2D]) -> [Point2D] {
+        let base = skinOutline()
+        guard jaw.count >= 5, alignedDonorJaw.count >= 5, let leftEye, let rightEye else { return base }
+        let span = max(leftEye.distance(to: rightEye), 1)
+        let baseChinY = jaw.map(\.y).min() ?? 0
+        let maxDrop = span * 0.42
+        let floorY = baseChinY - maxDrop
+        // Temples stay with the base face. Only the lower jaw and chin can open.
+        let donorLower = Array(alignedDonorJaw.dropFirst(2).dropLast(2))
+        var extra: [Point2D] = []
+        for point in donorLower where point.y < baseChinY - 0.5 {
+            extra.append(Point2D(x: point.x, y: max(point.y, floorY)))
+        }
+        guard !extra.isEmpty else { return base }
+        // Keep the brow close from the base outline, and replace the lower jaw
+        // with the outer envelope of both chins.
+        let brow = Array(base.suffix(3))
+        var lower = Array(jaw.dropFirst(1).dropLast(1))
+        lower.append(contentsOf: extra)
+        lower.sort { lhs, rhs in
+            if abs(lhs.x - rhs.x) > 0.5 { return lhs.x < rhs.x }
+            return lhs.y < rhs.y
+        }
+        // Walk left to right along the lowest chin so the outline stays a single loop.
+        var envelope: [Point2D] = []
+        for point in lower {
+            if let last = envelope.last, abs(last.x - point.x) < span * 0.08 {
+                if point.y < last.y { envelope[envelope.count - 1] = point }
+            } else {
+                envelope.append(point)
+            }
+        }
+        guard envelope.count >= 3 else { return base }
+        return envelope + brow
+    }
+
     /// Eyes, nose, jaw, and forehead. The mouth is left out so an open smile
     /// does not drag the rest of the face, and is not warped on its own.
     func stableCorrespondence(with destination: FaceLandmarkMap) -> (source: [Point2D], destination: [Point2D]) {

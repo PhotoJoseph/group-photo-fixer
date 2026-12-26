@@ -213,6 +213,30 @@ final class FaceAlignmentTests: XCTestCase {
         XCTAssertEqual(left?.y ?? 0, baseLeft.y, accuracy: 0.01)
     }
 
+    func testOpenMouthDonorChinExpandsTheClosedMouthMask() {
+        // Y grows upward. The base chin sits higher than the open-mouth donor chin.
+        let base = landmarkFace(chinY: 40, mouthOpen: false)
+        let donorJaw = landmarkFace(chinY: 18, mouthOpen: true).jaw
+        let closed = base.skinOutline()
+        let opened = base.skinOutline(coveringLowerJaw: donorJaw)
+        let closedChin = closed.map(\.y).min() ?? 0
+        let openedChin = opened.map(\.y).min() ?? 0
+        XCTAssertEqual(closedChin, 40, accuracy: 0.6)
+        XCTAssertLessThan(openedChin, closedChin - 8)
+        XCTAssertGreaterThan(openedChin, 18 - 0.6)
+        // A dropped chin must not drag the mask down into a collar.
+        let far = landmarkFace(chinY: -40, mouthOpen: true).jaw
+        let capped = base.skinOutline(coveringLowerJaw: far)
+        let span = base.leftEye!.distance(to: base.rightEye!)
+        XCTAssertGreaterThan(capped.map(\.y).min() ?? -100, 40 - span * 0.42 - 0.6)
+    }
+
+    func testAClosedDonorChinLeavesTheBaseMaskUnchanged() {
+        let base = landmarkFace(chinY: 40, mouthOpen: false)
+        let same = base.skinOutline(coveringLowerJaw: base.jaw)
+        XCTAssertEqual(same, base.skinOutline())
+    }
+
     func testFaceBoxesMoveWithThePhotoAfterZoomAndAfterRotation() {
         let faces = [
             Rect2D(x: 0.10, y: 0.20, width: 0.18, height: 0.22),
@@ -254,6 +278,28 @@ final class FaceAlignmentTests: XCTestCase {
         XCTAssertEqual(mapped.x, destination.midX, accuracy: 1e-6)
         XCTAssertEqual(mapped.y, destination.midY, accuracy: 1e-6)
         XCTAssertEqual(fit.scale, 2, accuracy: 1e-6)
+    }
+
+    private func landmarkFace(chinY: Double, mouthOpen: Bool) -> FaceLandmarkMap {
+        let jaw = (0..<9).map { index -> Point2D in
+            let t = Double(index) / 8
+            let x = 20 + t * 80
+            let y = chinY + abs(t - 0.5) * 36
+            return Point2D(x: x, y: y)
+        }
+        return FaceLandmarkMap(
+            leftEye: Point2D(x: 40, y: 100),
+            rightEye: Point2D(x: 80, y: 100),
+            nose: Point2D(x: 60, y: 82),
+            mouthLeft: Point2D(x: 48, y: 62),
+            mouthRight: Point2D(x: 72, y: 62),
+            mouthBottom: Point2D(x: 60, y: mouthOpen ? 48 : 56),
+            mouthCenter: Point2D(x: 60, y: mouthOpen ? 54 : 58),
+            jaw: jaw,
+            foreheadLeft: Point2D(x: 36, y: 118),
+            foreheadCenter: Point2D(x: 60, y: 124),
+            foreheadRight: Point2D(x: 84, y: 118)
+        )
     }
 
     private func facePoints() -> [Point2D] {

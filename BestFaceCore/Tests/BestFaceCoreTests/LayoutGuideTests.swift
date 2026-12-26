@@ -263,6 +263,48 @@ final class LayoutGuideTests: XCTestCase {
         XCTAssertEqual(zoom, .identity)
     }
 
+    func testPinchZoomMovesFaceBoxesWithThePhoto() {
+        let image = Rect2D(x: 20, y: 40, width: 200, height: 300)
+        let face = Rect2D(x: 0.25, y: 0.40, width: 0.20, height: 0.18)
+        let unzoomed = LayoutGuide.faceOverlayRect(normalizedTopLeft: face, imageFrame: image)
+        XCTAssertEqual(unzoomed.x, 70, accuracy: 0.001)
+        XCTAssertEqual(unzoomed.y, 160, accuracy: 0.001)
+        XCTAssertEqual(unzoomed.width, 40, accuracy: 0.001)
+        XCTAssertEqual(unzoomed.height, 54, accuracy: 0.001)
+
+        // Same photo, zoomed 2x and panned. The box has to ride that transform.
+        let zoomedImage = Rect2D(x: -30, y: -10, width: 400, height: 600)
+        let zoomed = LayoutGuide.faceOverlayRect(normalizedTopLeft: face, imageFrame: zoomedImage)
+        XCTAssertEqual(zoomed.x, 70, accuracy: 0.001)
+        XCTAssertEqual(zoomed.y, 230, accuracy: 0.001)
+        XCTAssertEqual(zoomed.width, 80, accuracy: 0.001)
+        XCTAssertEqual(zoomed.height, 108, accuracy: 0.001)
+        XCTAssertNotEqual(zoomed.midY, unzoomed.midY, accuracy: 1)
+    }
+
+    func testFullScreenHidesFaceMarks() {
+        XCTAssertTrue(LayoutGuide.faceMarksVisible(chromeHidden: false))
+        XCTAssertFalse(LayoutGuide.faceMarksVisible(chromeHidden: true))
+    }
+
+    func testChinClearanceLiftsAFaceOutFromUnderTheChooser() {
+        let shift = LayoutGuide.chinClearanceShift(
+            faceBottom: 520,
+            contentOffsetY: 40,
+            viewportHeight: 600,
+            bottomClearance: 128
+        )
+        // Chin is at 480 on screen; the clear limit is 600 - 128 - 10 = 462.
+        XCTAssertEqual(shift, 18, accuracy: 0.001)
+        let alreadyClear = LayoutGuide.chinClearanceShift(
+            faceBottom: 400,
+            contentOffsetY: 40,
+            viewportHeight: 600,
+            bottomClearance: 128
+        )
+        XCTAssertEqual(alreadyClear, 0, accuracy: 0.001)
+    }
+
     func testAspectFitOfNothingIsEmpty() {
         XCTAssertEqual(
             LayoutGuide.aspectFit(imageWidth: 0, imageHeight: 10, containerWidth: 10, containerHeight: 10),
