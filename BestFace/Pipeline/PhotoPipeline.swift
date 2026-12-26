@@ -385,8 +385,9 @@ enum PhotoPipeline {
         donor: ReadFace,
         baseFace: ReadFace
     ) -> PreparedSwap {
-        // Eyes and the nose only. A looser fit was scaling the pasted face up
-        // until the eyes and nose missed the person underneath.
+        // Eyes, eyebrows, and the nose only. The jaw and mouth move when the
+        // mouth opens, and a fit that includes them pulls a dropped chin up
+        // onto a closed-mouth base.
         let pair = donor.landmarks.anchorCorrespondence(with: baseFace.landmarks)
         var homography: Homography2D
         let residual: Double
@@ -455,7 +456,7 @@ enum PhotoPipeline {
         } else {
             lookingAtCamera = hasEyes
         }
-        // Eyes and nose only. Jaw points move when someone smiles, so they
+        // Upper-face anchors only. Jaw points move when someone smiles, so they
         // must not mark an otherwise lined-up face as a poor match.
         let anchors = donor.landmarks.anchorCorrespondence(with: baseFace.landmarks)
         let acceptable = hasEyes

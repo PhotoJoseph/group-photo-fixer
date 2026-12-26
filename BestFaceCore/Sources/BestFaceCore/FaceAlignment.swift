@@ -571,6 +571,9 @@ struct FaceLandmarkMap: Equatable, Sendable {
     var foreheadLeft: Point2D?
     var foreheadCenter: Point2D?
     var foreheadRight: Point2D?
+    /// Eyebrow centers. They stay put when the mouth opens.
+    var leftEyebrow: Point2D? = nil
+    var rightEyebrow: Point2D? = nil
 
     static let empty = FaceLandmarkMap(
         leftEye: nil, rightEye: nil, nose: nil,
@@ -607,8 +610,9 @@ struct FaceLandmarkMap: Equatable, Sendable {
         return (sourcePoints, destinationPoints)
     }
 
-    /// The eyes and the nose bridge. Mouth corners move when someone laughs,
-    /// so they are not allowed to pull the whole face off the eyes.
+    /// Eyes, eyebrows, and the nose bridge. The jaw and mouth move when someone
+    /// laughs, so they are not allowed to pull an open-mouth chin up onto a
+    /// closed-mouth face. Forehead points fill in when the eyebrows were missed.
     func anchorCorrespondence(with destination: FaceLandmarkMap) -> (source: [Point2D], destination: [Point2D]) {
         var sourcePoints: [Point2D] = []
         var destinationPoints: [Point2D] = []
@@ -619,7 +623,15 @@ struct FaceLandmarkMap: Equatable, Sendable {
         }
         add(leftEye, destination.leftEye)
         add(rightEye, destination.rightEye)
+        add(leftEyebrow, destination.leftEyebrow)
+        add(rightEyebrow, destination.rightEyebrow)
         add(nose, destination.nose)
+        if leftEyebrow == nil || destination.leftEyebrow == nil
+            || rightEyebrow == nil || destination.rightEyebrow == nil {
+            add(foreheadLeft, destination.foreheadLeft)
+            add(foreheadCenter, destination.foreheadCenter)
+            add(foreheadRight, destination.foreheadRight)
+        }
         return (sourcePoints, destinationPoints)
     }
 
@@ -661,43 +673,84 @@ struct FaceLandmarkMap: Equatable, Sendable {
         return outline
     }
 
-    /// Base skin outline, opened downward to the aligned donor chin when that
-    /// chin drops below the base jaw. The extra reach is capped so a collar
-    /// stays outside the paste.
+    /// Base skin outline, opened to the aligned donor's whole lower face when
+    /// that jaw or chin sits outside the closed-mouth base. The sides of the
+    /// jaw stay in the loop, so the paste is the lower half of the face rather
+    /// than the mouth alone. The extra reach is capped so a collar stays out.
     func skinOutline(coveringLowerJaw alignedDonorJaw: [Point2D]) -> [Point2D] {
         let base = skinOutline()
         guard jaw.count >= 5, alignedDonorJaw.count >= 5, let leftEye, let rightEye else { return base }
         let span = max(leftEye.distance(to: rightEye), 1)
+        let mid = Point2D(x: (leftEye.x + rightEye.x) / 2, y: (leftEye.y + rightEye.y) / 2)
+        let noseY = nose?.y ?? (mid.y - span * 0.45)
         let baseChinY = jaw.map(\.y).min() ?? 0
         let maxDrop = span * 0.42
         let floorY = baseChinY - maxDrop
-        // Temples stay with the base face. Only the lower jaw and chin can open.
-        let donorLower = Array(alignedDonorJaw.dropFirst(2).dropLast(2))
-        var extra: [Point2D] = []
-        for point in donorLower where point.y < baseChinY - 0.5 {
-            extra.append(Point2D(x: point.x, y: max(point.y, floorY)))
-        }
-        guard !extra.isEmpty else { return base }
-        // Keep the brow close from the base outline, and replace the lower jaw
-        // with the outer envelope of both chins.
-        let brow = Array(base.suffix(3))
-        var lower = Array(jaw.dropFirst(1).dropLast(1))
-        lower.append(contentsOf: extra)
-        lower.sort { lhs, rhs in
-            if abs(lhs.x - rhs.x) > 0.5 { return lhs.x < rhs.x }
-            return lhs.y < rhs.y
-        }
-        // Walk left to right along the lowest chin so the outline stays a single loop.
-        var envelope: [Point2D] = []
-        for point in lower {
-            if let last = envelope.last, abs(last.x - point.x) < span * 0.08 {
-                if point.y < last.y { envelope[envelope.count - 1] = point }
-            } else {
-                envelope.append(point)
+        let cheek = jaw.count > 6 ? Array(jaw.dropFirst(1).dropLast(1)) : jaw
+        let donorCheek = alignedDonorJaw.count > 6
+            ? Array(alignedDonorJaw.dropFirst(1).dropLast(1))
+            : alignedDonorJaw
+        guard cheek.count >= 3, donorCheek.count >= 3 else { return base }
+
+        var opened = false
+        var lower: [Point2D] = []
+        for (index, basePoint) in cheek.enumerated() {
+            let donorPoint = matchedJawPoint(basePoint, index: index, donor: donorCheek)
+            let onLowerFace = basePoint.y <= noseY + span * 0.08 || donorPoint.y <= noseY + span * 0.08
+            var chosen = basePoint
+            if onLowerFace {
+                let donorOutside = donorPoint.distance(to: mid) > basePoint.distance(to: mid) + 0.4
+                    || donorPoint.y < basePoint.y - 0.4
+                if donorOutside {
+                    chosen = donorPoint
+                    opened = true
+                }
             }
+            if chosen.y < floorY {
+                chosen.y = floorY
+                opened = true
+            }
+            lower.append(chosen)
         }
-        guard envelope.count >= 3 else { return base }
-        return envelope + brow
+        guard opened else { return base }
+
+        // Push the lower jaw out just enough that the soft edge can sit on the
+        // chin. Without this, the inward feather leaves the closed-mouth jaw
+        // showing around a pasted mouth.
+        let pad = span * 0.10
+        lower = lower.map { point in
+            guard point.y <= noseY + span * 0.05 else { return point }
+            let dx = point.x - mid.x
+            let dy = point.y - mid.y
+            let length = max((dx * dx + dy * dy).squareRoot(), 1)
+            var pushed = Point2D(x: point.x + dx / length * pad, y: point.y + dy / length * pad)
+            if pushed.y < floorY { pushed.y = floorY }
+            let maxSide = span * 1.22
+            if pushed.x < mid.x - maxSide { pushed.x = mid.x - maxSide }
+            if pushed.x > mid.x + maxSide { pushed.x = mid.x + maxSide }
+            return pushed
+        }
+
+        // Close across the brow the same way the base outline does, so the
+        // loop stays a single face instead of a chin strip.
+        let brow = Array(base.suffix(3))
+        guard brow.count == 3, let last = lower.last else { return base }
+        let browRight = brow[0].x >= brow[2].x ? brow[0] : brow[2]
+        let browLeft = brow[0].x >= brow[2].x ? brow[2] : brow[0]
+        let browCenter = brow[1]
+        if last.distance(to: browRight) <= last.distance(to: browLeft) {
+            return lower + [browRight, browCenter, browLeft]
+        }
+        return lower + [browLeft, browCenter, browRight]
+    }
+
+    /// Pair a base jaw sample with the donor jaw. Matching counts keep the
+    /// contour order. Otherwise the nearest donor point is used.
+    private func matchedJawPoint(_ basePoint: Point2D, index: Int, donor: [Point2D]) -> Point2D {
+        if donor.indices.contains(index) {
+            return donor[index]
+        }
+        return donor.min(by: { $0.distance(to: basePoint) < $1.distance(to: basePoint) }) ?? basePoint
     }
 
     /// Eyes, nose, jaw, and forehead. The mouth is left out so an open smile

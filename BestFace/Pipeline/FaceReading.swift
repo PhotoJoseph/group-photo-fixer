@@ -229,6 +229,8 @@ enum FaceReading {
         let mouthBottom = lips.min(by: { $0.y < $1.y })
         let mouthCenter = LandmarkGeometry.center(lips)
         let jaw = FaceLandmarkMap.resample(pixels(points(regions?.faceContour)), count: 24)
+        let leftEyebrow = LandmarkGeometry.center(pixels(points(regions?.leftEyebrow)))
+        let rightEyebrow = LandmarkGeometry.center(pixels(points(regions?.rightEyebrow)))
         var foreheadLeft: Point2D?
         var foreheadCenter: Point2D?
         var foreheadRight: Point2D?
@@ -249,7 +251,9 @@ enum FaceReading {
             jaw: jaw.count >= 5 ? jaw : [],
             foreheadLeft: foreheadLeft,
             foreheadCenter: foreheadCenter,
-            foreheadRight: foreheadRight
+            foreheadRight: foreheadRight,
+            leftEyebrow: leftEyebrow,
+            rightEyebrow: rightEyebrow
         )
     }
 

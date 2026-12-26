@@ -216,19 +216,61 @@ final class FaceAlignmentTests: XCTestCase {
     func testOpenMouthDonorChinExpandsTheClosedMouthMask() {
         // Y grows upward. The base chin sits higher than the open-mouth donor chin.
         let base = landmarkFace(chinY: 40, mouthOpen: false)
-        let donorJaw = landmarkFace(chinY: 18, mouthOpen: true).jaw
+        let donorJaw = landmarkFace(chinY: 28, mouthOpen: true).jaw
         let closed = base.skinOutline()
         let opened = base.skinOutline(coveringLowerJaw: donorJaw)
         let closedChin = closed.map(\.y).min() ?? 0
         let openedChin = opened.map(\.y).min() ?? 0
         XCTAssertEqual(closedChin, 40, accuracy: 0.6)
         XCTAssertLessThan(openedChin, closedChin - 8)
-        XCTAssertGreaterThan(openedChin, 18 - 0.6)
+        // The mask reaches the dropped chin, and may sit a little past it so
+        // the feather can cover the jaw instead of stopping at the mouth.
+        XCTAssertLessThanOrEqual(openedChin, 28 + 0.6)
+        XCTAssertGreaterThan(openedChin, 28 - base.leftEye!.distance(to: base.rightEye!) * 0.12)
         // A dropped chin must not drag the mask down into a collar.
         let far = landmarkFace(chinY: -40, mouthOpen: true).jaw
         let capped = base.skinOutline(coveringLowerJaw: far)
         let span = base.leftEye!.distance(to: base.rightEye!)
         XCTAssertGreaterThan(capped.map(\.y).min() ?? -100, 40 - span * 0.42 - 0.6)
+    }
+
+    func testOpenMouthMaskCoversTheDonorJawSidesNotJustTheChin() {
+        let base = landmarkFace(chinY: 40, mouthOpen: false)
+        // A wider, lower donor jaw. The old chin-only envelope dropped the sides.
+        let donorJaw = landmarkFace(chinY: 22, mouthOpen: true).jaw.map { point in
+            Point2D(x: 60 + (point.x - 60) * 1.12, y: point.y)
+        }
+        let opened = base.skinOutline(coveringLowerJaw: donorJaw)
+        let closed = base.skinOutline()
+        let openedWidth = (opened.map(\.x).max() ?? 0) - (opened.map(\.x).min() ?? 0)
+        let closedWidth = (closed.map(\.x).max() ?? 0) - (closed.map(\.x).min() ?? 0)
+        XCTAssertGreaterThan(openedWidth, closedWidth + 2)
+        // The loop still closes across the brow, so it is a face and not a chin strip.
+        XCTAssertGreaterThan(opened.map(\.y).max() ?? 0, 100)
+        XCTAssertGreaterThanOrEqual(opened.count, closed.count - 1)
+    }
+
+    func testUpperFaceAnchorsIgnoreTheMouthAndKeepAnOpenChinDown() {
+        var closed = landmarkFace(chinY: 40, mouthOpen: false)
+        var opened = landmarkFace(chinY: 18, mouthOpen: true)
+        closed.leftEyebrow = Point2D(x: 40, y: 110)
+        closed.rightEyebrow = Point2D(x: 80, y: 110)
+        opened.leftEyebrow = Point2D(x: 40, y: 110)
+        opened.rightEyebrow = Point2D(x: 80, y: 110)
+        let anchors = opened.anchorCorrespondence(with: closed)
+        XCTAssertGreaterThanOrEqual(anchors.source.count, 5)
+        XCTAssertFalse(anchors.source.contains(opened.mouthBottom!))
+        XCTAssertFalse(anchors.source.contains(opened.mouthCenter!))
+        let fit = FaceAlignmentMath.similarity(from: anchors.source, to: anchors.destination)
+        let alignedChin = fit?.apply(Point2D(x: 60, y: 18))
+        XCTAssertEqual(alignedChin?.y ?? 0, 18, accuracy: 0.4)
+
+        let mouthFit = FaceAlignmentMath.similarity(
+            from: opened.correspondence(with: closed).source,
+            to: opened.correspondence(with: closed).destination
+        )
+        let pulledChin = mouthFit?.apply(Point2D(x: 60, y: 18))
+        XCTAssertGreaterThan(pulledChin?.y ?? 0, (alignedChin?.y ?? 0) + 4)
     }
 
     func testAClosedDonorChinLeavesTheBaseMaskUnchanged() {

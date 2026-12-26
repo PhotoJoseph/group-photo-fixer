@@ -287,6 +287,197 @@ final class LayoutGuideTests: XCTestCase {
         XCTAssertFalse(LayoutGuide.faceMarksVisible(chromeHidden: true))
     }
 
+    func testChooserStaysAtTheBottomWhenTheFaceClearsIt() {
+        let face = Rect2D(x: 80, y: 180, width: 70, height: 90)
+        let edge = LayoutGuide.floatingChooserEdge(
+            faceViewport: face,
+            viewportHeight: 600,
+            bottomClearance: 128
+        )
+        XCTAssertEqual(edge, .bottom)
+    }
+
+    func testChooserMovesToTheTopWhenAClampedBottomFaceWouldSitUnderIt() {
+        // Cave Face 3 sits low in a tall photo. The chin lift asks to pan past
+        // the end of the picture, clamping leaves the chin in the pill band.
+        let face = Rect2D(x: 140, y: 430, width: 80, height: 110)
+        let edge = LayoutGuide.floatingChooserEdge(
+            faceContent: face,
+            zoom: 1.6,
+            proposedOffsetY: 520,
+            contentHeight: 900,
+            viewportHeight: 600,
+            bottomClearance: 128
+        )
+        XCTAssertEqual(edge, .top)
+
+        let clear = LayoutGuide.floatingChooserEdge(
+            faceContent: Rect2D(x: 140, y: 160, width: 80, height: 110),
+            zoom: 1.6,
+            proposedOffsetY: 180,
+            contentHeight: 900,
+            viewportHeight: 600,
+            bottomClearance: 128
+        )
+        XCTAssertEqual(clear, .bottom)
+    }
+
+    func testCaveFaceThreeChinIsTooCloseToTheBottomChooser() {
+        // Measured on iPhone 18 Pro. The chin-extended box ends at 516.
+        // The bottom pill band starts at 538, so a 16-point margin called it
+        // clear while the chin still sat under the glass.
+        let face3 = Rect2D(x: 140, y: 365, width: 120, height: 151)
+        XCTAssertEqual(
+            LayoutGuide.floatingChooserEdge(
+                faceViewport: face3,
+                viewportHeight: 666,
+                bottomClearance: 128
+            ),
+            .top
+        )
+        let face1 = Rect2D(x: 40, y: 353, width: 120, height: 151)
+        XCTAssertEqual(
+            LayoutGuide.floatingChooserEdge(
+                faceViewport: face1,
+                viewportHeight: 666,
+                bottomClearance: 128
+            ),
+            .bottom
+        )
+        let face2 = Rect2D(x: 80, y: 333, width: 110, height: 152)
+        XCTAssertEqual(
+            LayoutGuide.floatingChooserEdge(
+                faceViewport: face2,
+                viewportHeight: 666,
+                bottomClearance: 128
+            ),
+            .bottom
+        )
+    }
+
+    func testChooserFaceRectReachesBelowTheVisionBoxToTheChin() {
+        let box = Rect2D(x: 10, y: 20, width: 40, height: 50)
+        let chin = LayoutGuide.chooserFaceRect(box)
+        XCTAssertEqual(chin.x, box.x, accuracy: 0.001)
+        XCTAssertEqual(chin.y, box.y, accuracy: 0.001)
+        XCTAssertEqual(chin.width, box.width, accuracy: 0.001)
+        XCTAssertEqual(chin.maxY, box.maxY + box.height * 0.28, accuracy: 0.001)
+    }
+
+    func testALandscapePhotoCanPanSidewaysWhileItStaysPinnedVertically() {
+        // Content is wider than the pane and shorter than it. X can move.
+        // Y stays pinned in the top inset.
+        let x = LayoutGuide.clampedContentOffsetX(
+            proposed: 180,
+            contentWidth: 780,
+            viewportWidth: 402
+        )
+        XCTAssertEqual(x, 180, accuracy: 0.001)
+        let y = LayoutGuide.clampedContentOffsetY(
+            proposed: 40,
+            contentHeight: 590,
+            viewportHeight: 666,
+            insetTop: 76
+        )
+        XCTAssertEqual(y, -76, accuracy: 0.001)
+    }
+
+    func testCaveBottomFacesMoveTheChooserWhenTheChinCannotClearThePill() {
+        let face1 = Rect2D(
+            x: 0.17486867308616638,
+            y: 0.31539808213710785,
+            width: 0.1770881861448288,
+            height: 0.23611758649349213
+        )
+        let face2 = Rect2D(
+            x: 0.37227770686149597,
+            y: 0.42527830600738525,
+            width: 0.14506076276302338,
+            height: 0.1934143602848053
+        )
+        let face3 = Rect2D(
+            x: 0.5889354944229126,
+            y: 0.5081232488155365,
+            width: 0.14956432580947876,
+            height: 0.19941911101341248
+        )
+        let face4 = Rect2D(
+            x: 0.7252979874610901,
+            y: 0.5292136818170547,
+            width: 0.1718577742576599,
+            height: 0.22914370894432068
+        )
+
+        // iPhone 18 Pro. The landscape photo is pinned to the bottom of the pane.
+        // Faces 1 and 2 stay clear of the bottom pill. Faces 3 and 4 do not.
+        XCTAssertEqual(caveChooserEdge(face1, width: 402, height: 874, topClear: 114), .bottom)
+        XCTAssertEqual(caveChooserEdge(face2, width: 402, height: 874, topClear: 114), .bottom)
+        XCTAssertEqual(caveChooserEdge(face3, width: 402, height: 874, topClear: 114), .top)
+        XCTAssertEqual(caveChooserEdge(face4, width: 402, height: 874, topClear: 114), .top)
+
+        // iPhone Duo, folded. The shorter pane leaves Face 3's chin under the
+        // pill after the photo is panned as far as it can go.
+        XCTAssertEqual(caveChooserEdge(face1, width: 466, height: 678, topClear: 76), .bottom)
+        XCTAssertEqual(caveChooserEdge(face2, width: 466, height: 678, topClear: 76), .bottom)
+        XCTAssertEqual(caveChooserEdge(face3, width: 466, height: 678, topClear: 76), .top)
+        XCTAssertEqual(caveChooserEdge(face4, width: 466, height: 678, topClear: 76), .top)
+    }
+
+    private func caveChooserEdge(
+        _ hotspot: Rect2D,
+        width: Double,
+        height: Double,
+        topClear: Double
+    ) -> LayoutGuide.FloatingChooserEdge {
+        let frames = LayoutGuide.frames(
+            width: width,
+            height: height,
+            horizontalRegular: false,
+            division: nil,
+            photoAspect: 1600.0 / 1200.0
+        )
+        let paneW = frames.photo.width
+        let paneH = frames.photo.height
+        let fit = LayoutGuide.aspectFit(
+            imageWidth: 1600,
+            imageHeight: 1200,
+            containerWidth: paneW,
+            containerHeight: paneH
+        )
+        let box = LayoutGuide.faceContentRect(
+            normalizedTopLeft: hotspot,
+            fitWidth: fit.width,
+            fitHeight: fit.height
+        )
+        let content = LayoutGuide.chooserFaceRect(box)
+        let paddedW = box.width * (1 + 2.4)
+        let paddedH = box.height * (1 + 2.9)
+        var zoom = min(paneW / max(paddedW, 1), paneH / max(paddedH, 1))
+        zoom = min(3, max(1, zoom))
+        let pill = 128.0
+        let faceCenterY = box.midY * zoom
+        let clearCenter = topClear + max(0, paneH - topClear - pill) / 2
+        var proposed = faceCenterY - clearCenter
+        proposed += LayoutGuide.chinClearanceShift(
+            faceBottom: content.maxY * zoom,
+            contentOffsetY: proposed,
+            viewportHeight: paneH,
+            bottomClearance: pill
+        )
+        let contentHeight = fit.height * zoom
+        let insetTop = max(0, paneH - contentHeight)
+        return LayoutGuide.floatingChooserEdge(
+            faceContent: content,
+            zoom: zoom,
+            proposedOffsetY: proposed,
+            contentHeight: contentHeight,
+            viewportHeight: paneH,
+            bottomClearance: pill,
+            insetTop: insetTop,
+            insetBottom: 0
+        )
+    }
+
     func testChinClearanceLiftsAFaceOutFromUnderTheChooser() {
         let shift = LayoutGuide.chinClearanceShift(
             faceBottom: 520,
@@ -294,8 +485,8 @@ final class LayoutGuideTests: XCTestCase {
             viewportHeight: 600,
             bottomClearance: 128
         )
-        // Chin is at 480 on screen; the clear limit is 600 - 128 - 10 = 462.
-        XCTAssertEqual(shift, 18, accuracy: 0.001)
+        // Chin is at 480 on screen; the clear limit is 600 - 128 - 16 = 456.
+        XCTAssertEqual(shift, 24, accuracy: 0.001)
         let alreadyClear = LayoutGuide.chinClearanceShift(
             faceBottom: 400,
             contentOffsetY: 40,

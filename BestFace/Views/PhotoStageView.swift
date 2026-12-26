@@ -10,6 +10,8 @@ struct PhotoStageView: View {
     /// The face bar floats on the photo. A side column hosts it instead.
     var floatPicker = true
     @State private var holdingOriginal = false
+    /// Bottom-edge faces that cannot pan clear of the chooser move the pill to the top.
+    @State private var chooserOnTop = false
 
     /// One row of 72pt shots, floating on the picture. The zoom keeps the chin above it.
     private let pickerClearance: CGFloat = 128
@@ -18,6 +20,7 @@ struct PhotoStageView: View {
         let showOriginal = holdingOriginal || session.showingOriginal
         let chrome = !session.photoChromeHidden
         let showPicker = floatPicker && chrome && session.selectedPersonID != nil
+        let pickerOnTop = showPicker && chooserOnTop
         GeometryReader { geo in
             let image = (showOriginal ? session.baseImage : session.resultImage) ?? session.resultImage
             ZStack(alignment: .bottom) {
@@ -25,8 +28,10 @@ struct PhotoStageView: View {
                 if let image {
                     ZoomablePhoto(
                         image: image,
-                        topInset: chrome ? topClearance : 0,
-                        bottomInset: showPicker ? pickerClearance : 0,
+                        topInset: (chrome ? topClearance : 0) + (pickerOnTop ? pickerClearance : 0),
+                        bottomInset: showPicker && !pickerOnTop ? pickerClearance : 0,
+                        pillClearance: showPicker ? pickerClearance : 0,
+                        chooserOnTop: pickerOnTop,
                         faces: faceMarks,
                         showsFaceMarks: LayoutGuide.faceMarksVisible(chromeHidden: session.photoChromeHidden),
                         focusID: session.selectedPersonID,
@@ -36,23 +41,34 @@ struct PhotoStageView: View {
                         },
                         onPeek: { holding in
                             holdingOriginal = holding
+                        },
+                        onChooserEdge: { edge in
+                            let next = edge == .top
+                            // UIKit reports this during a SwiftUI update. Apply it
+                            // on the next turn so the pill can actually move.
+                            DispatchQueue.main.async {
+                                if chooserOnTop != next {
+                                    chooserOnTop = next
+                                }
+                            }
                         }
                     )
                     .accessibilityLabel(showOriginal ? "Original photo" : "Blended photo")
                 }
             }
-            .overlay(alignment: .bottom) {
+            .overlay(alignment: pickerOnTop ? .top : .bottom) {
                 if showPicker {
                     FacePickerBar(session: session)
                         .padding(.horizontal, 12)
-                        .padding(.bottom, 8)
+                        .padding(.top, pickerOnTop ? topClearance + 4 : 0)
+                        .padding(.bottom, pickerOnTop ? 0 : 8)
                 }
             }
             .overlay(alignment: .bottom) {
                 if noteOnPhoto && chrome && session.showsScoreInfo {
                     scoreNote
                         .padding(.horizontal, 16)
-                        .padding(.bottom, (showPicker ? pickerClearance : 8) + 8)
+                        .padding(.bottom, (showPicker && !pickerOnTop ? pickerClearance : 8) + 8)
                 }
             }
             .frame(width: geo.size.width, height: geo.size.height)
@@ -221,12 +237,16 @@ private struct ZoomablePhoto: UIViewRepresentable {
     var image: UIImage
     var topInset: CGFloat
     var bottomInset: CGFloat
+    /// Height of the bottom pill band, even while the pill is drawn at the top.
+    var pillClearance: CGFloat
+    var chooserOnTop: Bool
     var faces: [FaceMark]
     var showsFaceMarks: Bool
     var focusID: Int?
     var focus: Rect2D?
     var onTap: (CGPoint) -> Void
     var onPeek: (Bool) -> Void
+    var onChooserEdge: (LayoutGuide.FloatingChooserEdge) -> Void
 
     func makeCoordinator() -> Coordinator {
         Coordinator()
@@ -244,6 +264,9 @@ private struct ZoomablePhoto: UIViewRepresentable {
         view.onPeek = onPeek
         view.topInset = topInset
         view.bottomInset = bottomInset
+        view.pillClearance = pillClearance
+        view.chooserOnTop = chooserOnTop
+        view.onChooserEdge = onChooserEdge
         view.faces = faces
         view.showsFaceMarks = showsFaceMarks
         let imageChanged = view.imageView.image !== image
@@ -284,8 +307,11 @@ private final class ZoomScrollView: UIScrollView, UIScrollViewDelegate, UIGestur
     let boxes = FaceBoxOverlay()
     var onTap: ((CGPoint) -> Void)?
     var onPeek: ((Bool) -> Void)?
+    var onChooserEdge: ((LayoutGuide.FloatingChooserEdge) -> Void)?
     var topInset: CGFloat = 0
     var bottomInset: CGFloat = 0
+    var pillClearance: CGFloat = 0
+    var chooserOnTop = false
     var faces: [ZoomablePhoto.FaceMark] = []
     var showsFaceMarks = true
     var focusRect: Rect2D?
@@ -411,6 +437,7 @@ private final class ZoomScrollView: UIScrollView, UIScrollViewDelegate, UIGestur
             fitWidth: Double(fittedSize.width),
             fitHeight: Double(fittedSize.height)
         )
+        let clearance = LayoutGuide.chooserFaceRect(content)
         let rect = CGRect(
             x: content.x,
             y: content.y,
@@ -422,19 +449,41 @@ private final class ZoomScrollView: UIScrollView, UIScrollViewDelegate, UIGestur
         if zoomScale > 3 {
             setZoomScale(3, animated: false)
         }
+        // Zoom changes the content size. Refresh the insets before clamping,
+        // otherwise a landscape photo is judged with the unzoomed spare space.
+        centerIfSmaller()
+        // Center the face across the pane. A landscape photo that is still
+        // shorter than the pane stays pinned vertically, but it can pan sideways.
+        let faceCenterX = content.midX * Double(zoomScale)
+        contentOffset.x = CGFloat(LayoutGuide.clampedContentOffsetX(
+            proposed: faceCenterX - Double(bounds.width) / 2,
+            contentWidth: Double(contentSize.width),
+            viewportWidth: Double(bounds.width),
+            insetLeft: Double(max(0, contentInset.left)),
+            insetRight: Double(max(0, contentInset.right))
+        ))
         // Sit the head in the open band, then lift it if the chin would land
         // under the floating chooser. The user can still pan afterward.
         let faceCenterY = content.midY * zoomScale
         let clearCenter = topInset + max(0, bounds.height - topInset - bottomInset) / 2
         contentOffset.y = faceCenterY - clearCenter
         let chinShift = LayoutGuide.chinClearanceShift(
-            faceBottom: content.maxY * Double(zoomScale),
+            faceBottom: clearance.maxY * Double(zoomScale),
             contentOffsetY: Double(contentOffset.y),
             viewportHeight: Double(bounds.height),
             bottomClearance: Double(bottomInset)
         )
         contentOffset.y += CGFloat(chinShift)
+        let insetTop = max(0, Double(bounds.height - contentSize.height))
+        contentOffset.y = CGFloat(LayoutGuide.clampedContentOffsetY(
+            proposed: Double(contentOffset.y),
+            contentHeight: Double(contentSize.height),
+            viewportHeight: Double(bounds.height),
+            insetTop: insetTop,
+            insetBottom: 0
+        ))
         placeBoxes()
+        reportChooserEdge()
     }
 
     /// Photo rectangle in the overlay's drawing space, origin at the visible top-left.
@@ -452,6 +501,39 @@ private final class ZoomScrollView: UIScrollView, UIScrollViewDelegate, UIGestur
             width: width,
             height: height
         )
+    }
+
+    /// Tell the stage whether this face can clear a bottom chooser. The check
+    /// always uses the bottom pill band, so moving the pill to the top does
+    /// not immediately send it back down.
+    private func reportChooserEdge() {
+        guard pillClearance > 1, let focusRect, fittedSize.width > 1, fittedSize.height > 1, bounds.height > 1 else {
+            onChooserEdge?(.bottom)
+            return
+        }
+        let content = LayoutGuide.chooserFaceRect(LayoutGuide.faceContentRect(
+            normalizedTopLeft: focusRect,
+            fitWidth: Double(fittedSize.width),
+            fitHeight: Double(fittedSize.height)
+        ))
+        let zoom = Double(zoomScale)
+        let viewportHeight = Double(bounds.height)
+        // Judge the face where the photo actually sits after the pan clamp.
+        // A landscape cave photo is pinned to the bottom of the pane, so the
+        // chin cannot be lifted out from under a bottom pill.
+        let live = LayoutGuide.faceViewportRect(
+            faceContent: content,
+            zoom: zoom,
+            contentOffsetY: Double(contentOffset.y),
+            contentOffsetX: Double(contentOffset.x)
+        )
+        let edge = LayoutGuide.floatingChooserEdge(
+            faceViewport: live,
+            viewportHeight: viewportHeight,
+            bottomClearance: Double(pillClearance),
+            currentlyOnTop: chooserOnTop
+        )
+        onChooserEdge?(edge)
     }
 
     private func placeBoxes() {
@@ -520,6 +602,7 @@ private final class ZoomScrollView: UIScrollView, UIScrollViewDelegate, UIGestur
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
         placeBoxes()
+        reportChooserEdge()
     }
 
     func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
@@ -556,15 +639,33 @@ private final class ZoomScrollView: UIScrollView, UIScrollViewDelegate, UIGestur
         if inset != contentInset {
             contentInset = inset
         }
-        if contentSize.height < bounds.height - 1 || contentSize.width < bounds.width - 1 {
-            let pinned = CGPoint(x: -inset.left, y: -inset.top)
-            if abs(contentOffset.x - pinned.x) > 0.5 || abs(contentOffset.y - pinned.y) > 0.5 {
-                contentOffset = pinned
+        // Pin only the axis that is smaller than the pane. A landscape photo
+        // can be shorter than the pane and still wider than it, and resetting
+        // X would leave a right-edge face off screen.
+        var next = contentOffset
+        var moved = false
+        if contentSize.width < bounds.width - 1 {
+            let pinnedX = -inset.left
+            if abs(next.x - pinnedX) > 0.5 {
+                next.x = pinnedX
+                moved = true
             }
         }
+        if contentSize.height < bounds.height - 1 {
+            let pinnedY = -inset.top
+            if abs(next.y - pinnedY) > 0.5 {
+                next.y = pinnedY
+                moved = true
+            }
+        }
+        if moved {
+            contentOffset = next
+        }
         placeBoxes()
+        reportChooserEdge()
         DispatchQueue.main.async { [weak self] in
             self?.placeBoxes()
+            self?.reportChooserEdge()
         }
     }
 

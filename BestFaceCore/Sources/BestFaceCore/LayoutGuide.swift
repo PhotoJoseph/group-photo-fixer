@@ -233,6 +233,17 @@ enum LayoutGuide {
         !chromeHidden
     }
 
+    /// Vision face boxes often stop above the chin. Chooser clearance uses this
+    /// taller box so a chin under the pill is not treated as already clear.
+    static func chooserFaceRect(_ face: Rect2D, chinDrop: Double = 0.28) -> Rect2D {
+        Rect2D(
+            x: face.x,
+            y: face.y,
+            width: face.width,
+            height: face.height * (1 + max(0, chinDrop))
+        )
+    }
+
     /// Slide a zoomed face so its chin stays above the floating chooser.
     /// Returns the extra downward content offset, in points. Zero when the chin already clears.
     static func chinClearanceShift(
@@ -240,11 +251,116 @@ enum LayoutGuide {
         contentOffsetY: Double,
         viewportHeight: Double,
         bottomClearance: Double,
-        margin: Double = 10
+        margin: Double = 16
     ) -> Double {
         let visibleBottom = faceBottom - contentOffsetY
         let limit = viewportHeight - bottomClearance - margin
         return max(0, visibleBottom - limit)
+    }
+
+    /// Where the floating chooser should sit. The top is used only when the
+    /// selected face, after the photo is panned as far as it can go, would
+    /// still sit under or too close to the bottom pill.
+    enum FloatingChooserEdge: String, Equatable, Sendable {
+        case top
+        case bottom
+    }
+
+    /// Content offset limits for a zoomed photo. Origin matches UIScrollView:
+    /// Y grows downward, and a short photo may sit in a top inset.
+    static func clampedContentOffsetY(
+        proposed: Double,
+        contentHeight: Double,
+        viewportHeight: Double,
+        insetTop: Double = 0,
+        insetBottom: Double = 0
+    ) -> Double {
+        let minimum = -insetTop
+        let maximum = max(minimum, contentHeight - viewportHeight + insetBottom)
+        return min(maximum, max(minimum, proposed))
+    }
+
+    /// Same clamp on X. A landscape photo can still pan sideways when it is
+    /// shorter than the pane and pinned to the bottom.
+    static func clampedContentOffsetX(
+        proposed: Double,
+        contentWidth: Double,
+        viewportWidth: Double,
+        insetLeft: Double = 0,
+        insetRight: Double = 0
+    ) -> Double {
+        let minimum = -insetLeft
+        let maximum = max(minimum, contentWidth - viewportWidth + insetRight)
+        return min(maximum, max(minimum, proposed))
+    }
+
+    /// Face box in the visible photo pane after zoom and a clamped pan.
+    static func faceViewportRect(
+        faceContent: Rect2D,
+        zoom: Double,
+        contentOffsetY: Double,
+        contentOffsetX: Double = 0
+    ) -> Rect2D {
+        Rect2D(
+            x: faceContent.x * zoom - contentOffsetX,
+            y: faceContent.y * zoom - contentOffsetY,
+            width: faceContent.width * zoom,
+            height: faceContent.height * zoom
+        )
+    }
+
+    /// Keep the chooser on the bottom while the selected face clears it.
+    /// Move it to the top when a bottom-edge face cannot be lifted free.
+    static func floatingChooserEdge(
+        faceViewport: Rect2D,
+        viewportHeight: Double,
+        bottomClearance: Double,
+        margin: Double = 28,
+        currentlyOnTop: Bool = false
+    ) -> FloatingChooserEdge {
+        guard viewportHeight > 1, faceViewport.height > 0 else { return .bottom }
+        let pillTop = viewportHeight - bottomClearance
+        // Once the pill is on top, keep it there until the face is clearly
+        // above the bottom band. A few points of slack stops it flickering.
+        // 28 points treats a chin sitting just above the pill as too close.
+        // Cave Face 3 clears a 16-point margin and still lands under the glass.
+        let clearBy = currentlyOnTop ? margin + 28 : margin
+        if faceViewport.maxY > pillTop - clearBy {
+            return .top
+        }
+        return .bottom
+    }
+
+    /// Decide the chooser edge from the face the zoom is trying to show.
+    /// The proposed offset already includes the chin lift. Clamping is what
+    /// leaves a bottom-edge face stuck under the pill.
+    static func floatingChooserEdge(
+        faceContent: Rect2D,
+        zoom: Double,
+        proposedOffsetY: Double,
+        contentHeight: Double,
+        viewportHeight: Double,
+        bottomClearance: Double,
+        insetTop: Double = 0,
+        insetBottom: Double = 0,
+        margin: Double = 28,
+        currentlyOnTop: Bool = false
+    ) -> FloatingChooserEdge {
+        let offset = clampedContentOffsetY(
+            proposed: proposedOffsetY,
+            contentHeight: contentHeight,
+            viewportHeight: viewportHeight,
+            insetTop: insetTop,
+            insetBottom: insetBottom
+        )
+        let visible = faceViewportRect(faceContent: faceContent, zoom: zoom, contentOffsetY: offset)
+        return floatingChooserEdge(
+            faceViewport: visible,
+            viewportHeight: viewportHeight,
+            bottomClearance: bottomClearance,
+            margin: margin,
+            currentlyOnTop: currentlyOnTop
+        )
     }
 
     /// Maps a top-left normalized face box onto the aspect-fit image.

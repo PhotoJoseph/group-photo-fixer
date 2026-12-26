@@ -42,7 +42,7 @@ struct ReviewView: View {
                         .overlay(alignment: .topLeading) {
                             if !session.photoChromeHidden {
                                 backButton
-                                    .padding(.leading, 12 + proxy.safeAreaInsets.leading)
+                                    .padding(.leading, 33 + proxy.safeAreaInsets.leading)
                                     .padding(.top, proxy.safeAreaInsets.top + 8)
                             }
                         }
