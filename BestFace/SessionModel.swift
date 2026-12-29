@@ -59,6 +59,8 @@ final class SessionModel {
     var pickerSelection: [PhotosPickerItem] = []
     var drafts: [PhotoDraft] = []
     var isWorking = false
+    /// True only while a newly picked batch is being made into the first picture.
+    var isProcessingNewBatch = false
     var status = ""
     var notice: AppNotice?
 
@@ -77,6 +79,12 @@ final class SessionModel {
     var showsScoreInfo = false
     var isUpdating = false
     var isSaving = false
+    /// Save, Saving, or Saved. Editing the picture returns this to Save.
+    var saveControl = SaveControlState()
+    /// +1 when the last face step was Next, -1 when it was Previous.
+    var selectionStepDirection = 1
+    /// Bumped only when a finished picture first opens, so the face marks can stagger in.
+    var faceRevealGeneration = 0
     /// True while a face is chosen and the frames, picker, and toolbar are hidden
     /// so the photo can be looked at on its own.
     var photoChromeHidden = false
@@ -161,6 +169,7 @@ final class SessionModel {
         cancelBackgroundWork()
         let token = workToken
         isWorking = true
+        isProcessingNewBatch = true
         status = "Reading the photos…"
         buildTask = Task {
             for await event in PhotoPipeline.events(from: datas) {
@@ -181,6 +190,7 @@ final class SessionModel {
             }
             if token == workToken {
                 isWorking = false
+                isProcessingNewBatch = false
             }
         }
     }
@@ -215,6 +225,7 @@ final class SessionModel {
         guard !ids.isEmpty else { return }
         let start = selectedPersonID.flatMap { id in ids.firstIndex(of: id) } ?? (delta >= 0 ? -1 : 0)
         let next = ((start + delta) % ids.count + ids.count) % ids.count
+        selectionStepDirection = delta >= 0 ? 1 : -1
         selectPerson(ids[next])
     }
 
@@ -274,6 +285,7 @@ final class SessionModel {
     func backToPicker() {
         cancelBackgroundWork()
         isWorking = false
+        isProcessingNewBatch = false
         status = ""
         step = .pick
         clearReview()
@@ -323,6 +335,7 @@ final class SessionModel {
         }
         drafts = []
         isWorking = false
+        isProcessingNewBatch = false
         status = ""
         step = .pick
         clearReview()
@@ -331,10 +344,13 @@ final class SessionModel {
 
     func save() async {
         guard !isSaving, resultImage != nil || resultJPEG != nil else { return }
+        guard saveControl.beginSave() else { return }
         isSaving = true
         defer { isSaving = false }
+        let started = Date()
         let status = await requestAddAccess()
         guard status == .authorized || status == .limited else {
+            saveControl.finishFailure()
             notice = .needPhotoAccess
             return
         }
@@ -348,6 +364,7 @@ final class SessionModel {
             return preview
         }.value
         guard let jpeg else {
+            saveControl.finishFailure()
             notice = .message("The photo couldn't be saved.")
             return
         }
@@ -357,9 +374,16 @@ final class SessionModel {
                 let request = PHAssetCreationRequest.forAsset()
                 request.addResource(with: .photo, data: jpeg, options: nil)
             }
-            notice = .saved
+            // The photo is already in the library. Hold Saving only so a fast
+            // write still reads as Saving before the checkmark.
+            let hold = SaveControlState.remainingSavingHold(elapsed: Date().timeIntervalSince(started))
+            if hold > 0 {
+                try? await Task.sleep(nanoseconds: UInt64(hold * 1_000_000_000))
+            }
+            saveControl.finishSuccess()
             resultWasSaved = true
         } catch {
+            saveControl.finishFailure()
             notice = .message("The photo couldn't be saved. \(error.localizedDescription)")
         }
     }
@@ -441,6 +465,9 @@ final class SessionModel {
         photoChromeHidden = false
         isUpdating = false
         resultWasSaved = false
+        saveControl.photoEdited()
+        saveControl.reset()
+        faceRevealGeneration += 1
         renderCache.removeAll()
         renderCache[choiceKey()] = output.resultJPEG
         precacheCandidates()
@@ -461,6 +488,7 @@ final class SessionModel {
         showingOriginal = false
         isUpdating = false
         resultWasSaved = false
+        saveControl.reset()
         renderCache.removeAll()
     }
 
@@ -490,6 +518,7 @@ final class SessionModel {
             resultJPEG = cached
             resultImage = UIImage(data: cached)
             resultWasSaved = false
+            saveControl.photoEdited()
             return
         }
         renderTask = Task {
@@ -502,6 +531,7 @@ final class SessionModel {
                 resultImage = UIImage(data: rendered.jpeg)
                 renderCache[key] = rendered.jpeg
                 resultWasSaved = false
+                saveControl.photoEdited()
                 if rendered.skippedSwaps > 0 {
                     note = "A face that didn't land in the right place was left unchanged."
                 }

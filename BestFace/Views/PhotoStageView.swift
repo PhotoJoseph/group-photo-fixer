@@ -9,6 +9,8 @@ struct PhotoStageView: View {
     var noteOnPhoto = false
     /// The face bar floats on the photo. A side column hosts it instead.
     var floatPicker = true
+    /// Extra trailing inset so a top chooser clears the cover camera and status cluster.
+    var topTrailingClearance: CGFloat = 0
     @State private var holdingOriginal = false
     /// Bottom-edge faces that cannot pan clear of the chooser move the pill to the top.
     @State private var chooserOnTop = false
@@ -34,6 +36,7 @@ struct PhotoStageView: View {
                         chooserOnTop: pickerOnTop,
                         faces: faceMarks,
                         showsFaceMarks: LayoutGuide.faceMarksVisible(chromeHidden: session.photoChromeHidden),
+                        faceRevealGeneration: session.faceRevealGeneration,
                         focusID: session.selectedPersonID,
                         focus: session.selectedPerson?.hotspot,
                         onTap: { point in
@@ -59,7 +62,9 @@ struct PhotoStageView: View {
             .overlay(alignment: pickerOnTop ? .top : .bottom) {
                 if showPicker {
                     FacePickerBar(session: session)
-                        .padding(.horizontal, 12)
+                        .frame(maxWidth: max(geo.size.width - 24 - (pickerOnTop ? topTrailingClearance : 0), 1))
+                        .padding(.leading, 12)
+                        .padding(.trailing, 12 + (pickerOnTop ? topTrailingClearance : 0))
                         .padding(.top, pickerOnTop ? topClearance + 4 : 0)
                         .padding(.bottom, pickerOnTop ? 0 : 8)
                 }
@@ -143,9 +148,7 @@ struct FacePickerBar: View {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack(spacing: 6) {
                         stepButton(systemName: "chevron.left", delta: -1, label: "Previous face")
-                        Text("Face \(number)")
-                            .font(.headline)
-                            .lineLimit(1)
+                        FaceOdometerLabel(number: number, direction: session.selectionStepDirection)
                         stepButton(systemName: "chevron.right", delta: 1, label: "Next face")
                         Spacer(minLength: 8)
                         Button("Done") { session.selectedPersonID = nil }
@@ -165,10 +168,7 @@ struct FacePickerBar: View {
                 HStack(spacing: 6) {
                     stepButton(systemName: "chevron.left", delta: -1, label: "Previous face")
 
-                    Text("Face \(number)")
-                        .font(.headline)
-                        .lineLimit(1)
-                        .fixedSize()
+                    FaceOdometerLabel(number: number, direction: session.selectionStepDirection)
 
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 8) {
@@ -177,7 +177,7 @@ struct FacePickerBar: View {
                             }
                         }
                     }
-                    .frame(minWidth: 72, maxWidth: 360)
+                    .frame(minWidth: 72, maxWidth: .infinity)
 
                     stepButton(systemName: "chevron.right", delta: 1, label: "Next face")
 
@@ -242,6 +242,7 @@ private struct ZoomablePhoto: UIViewRepresentable {
     var chooserOnTop: Bool
     var faces: [FaceMark]
     var showsFaceMarks: Bool
+    var faceRevealGeneration: Int
     var focusID: Int?
     var focus: Rect2D?
     var onTap: (CGPoint) -> Void
@@ -269,6 +270,7 @@ private struct ZoomablePhoto: UIViewRepresentable {
         view.onChooserEdge = onChooserEdge
         view.faces = faces
         view.showsFaceMarks = showsFaceMarks
+        view.beginFaceRevealIfNeeded(faceRevealGeneration)
         let imageChanged = view.imageView.image !== image
         if imageChanged {
             view.imageView.image = image
@@ -314,6 +316,7 @@ private final class ZoomScrollView: UIScrollView, UIScrollViewDelegate, UIGestur
     var chooserOnTop = false
     var faces: [ZoomablePhoto.FaceMark] = []
     var showsFaceMarks = true
+    private var appliedRevealGeneration = 0
     var focusRect: Rect2D?
     var fittedSize: CGSize = .zero
     private var appliedFit: CGSize = .zero
@@ -536,6 +539,13 @@ private final class ZoomScrollView: UIScrollView, UIScrollViewDelegate, UIGestur
         onChooserEdge?(edge)
     }
 
+    /// Stagger the outlines only when a finished picture first opens.
+    func beginFaceRevealIfNeeded(_ generation: Int) {
+        guard generation > 0, generation != appliedRevealGeneration, !faces.isEmpty else { return }
+        appliedRevealGeneration = generation
+        boxes.beginReveal(faceCount: faces.count)
+    }
+
     private func placeBoxes() {
         boxes.frame = CGRect(origin: contentOffset, size: bounds.size)
         boxes.isHidden = !showsFaceMarks
@@ -721,18 +731,64 @@ private final class FaceBoxOverlay: UIView {
         didSet { setNeedsDisplay() }
     }
 
+    private var revealStartedAt: CFTimeInterval?
+    private var revealLink: CADisplayLink?
+
+    func beginReveal(faceCount: Int) {
+        revealLink?.invalidate()
+        revealLink = nil
+        if UIAccessibility.isReduceMotionEnabled || faceCount <= 0 {
+            revealStartedAt = nil
+            setNeedsDisplay()
+            return
+        }
+        revealStartedAt = CACurrentMediaTime()
+        let link = CADisplayLink(target: self, selector: #selector(tickReveal))
+        link.add(to: .main, forMode: .common)
+        revealLink = link
+        setNeedsDisplay()
+    }
+
+    @objc private func tickReveal() {
+        setNeedsDisplay()
+        guard let started = revealStartedAt else {
+            revealLink?.invalidate()
+            revealLink = nil
+            return
+        }
+        if CACurrentMediaTime() - started >= FaceRevealTiming.totalDuration(faceCount: boxes.count) {
+            revealStartedAt = nil
+            revealLink?.invalidate()
+            revealLink = nil
+            setNeedsDisplay()
+        }
+    }
+
+    private func revealAlpha(for index: Int) -> CGFloat {
+        guard let started = revealStartedAt else { return 1 }
+        let elapsed = CACurrentMediaTime() - started
+        let delay = FaceRevealTiming.delay(for: index)
+        let fade = FaceRevealTiming.fadeDuration
+        if elapsed <= delay { return 0 }
+        return CGFloat(min(1, (elapsed - delay) / fade))
+    }
+
     override func draw(_ rect: CGRect) {
         let badge: CGFloat = 22
         let centers = badgeCenters(badge: badge)
-        for (box, center) in zip(boxes, centers) {
-            let color = box.selected ? UIColor.tintColor : UIColor.white
+        for (index, pair) in zip(boxes, centers).enumerated() {
+            let box = pair.0
+            let center = pair.1
+            let alpha = revealAlpha(for: index)
+            guard alpha > 0.01 else { continue }
+            let color = (box.selected ? UIColor.tintColor : UIColor.white).withAlphaComponent(alpha)
             let path = UIBezierPath(roundedRect: box.rect, cornerRadius: 10)
             color.setStroke()
             path.lineWidth = box.selected ? 2.5 : 2
             path.stroke()
 
             let badgeRect = CGRect(x: center.x - badge / 2, y: center.y - badge / 2, width: badge, height: badge)
-            UIColor.black.withAlphaComponent(0.82).setFill()
+            UIColor.black.withAlphaComponent(0.82 * alpha).setFill()
             UIBezierPath(ovalIn: badgeRect).fill()
             let text = "\(box.number)" as NSString
             let style = NSMutableParagraphStyle()
@@ -743,7 +799,7 @@ private final class FaceBoxOverlay: UIView {
                 in: textRect,
                 withAttributes: [
                     .font: font,
-                    .foregroundColor: UIColor.white,
+                    .foregroundColor: UIColor.white.withAlphaComponent(alpha),
                     .paragraphStyle: style
                 ]
             )

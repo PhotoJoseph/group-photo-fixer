@@ -24,6 +24,7 @@ struct RootView: View {
                 ProcessingView(message: session.status)
                     .transition(.opacity)
             }
+            EdgeGlowOverlay(active: session.isProcessingNewBatch)
         }
         .animation(.easeInOut(duration: 0.2), value: session.isWorking)
         .animation(.easeInOut(duration: 0.25), value: session.step)
@@ -44,7 +45,9 @@ struct RootView: View {
             case .needPhotoAccess:
                 Button("Open Settings") { session.openSettings() }
                 Button("Not Now", role: .cancel) {}
-            case .saved, .message:
+            case .message:
+                Button("OK", role: .cancel) {}
+            case .saved:
                 Button("OK", role: .cancel) {}
             }
         } message: { notice in

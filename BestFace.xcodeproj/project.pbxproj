@@ -29,6 +29,9 @@
 		23F90EB94B8DA24B33585714 /* FaceMatcher.swift in Sources */ = {isa = PBXBuildFile; fileRef = C8710D0271E7D8D2A0891F37 /* FaceMatcher.swift */; };
 		BDC20A97D7F96B2F46ED34CC /* LayoutGuide.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3278F8D872166E53CFDD95E0 /* LayoutGuide.swift */; };
 		A1F4CE001122334455667702 /* FaceAlignment.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1F4CE001122334455667701 /* FaceAlignment.swift */; };
+		B12A11E00000000000000001 /* SaveControlState.swift in Sources */ = {isa = PBXBuildFile; fileRef = B12A11E00000000000000002 /* SaveControlState.swift */; };
+		B12A11E00000000000000003 /* ControlAnimations.swift in Sources */ = {isa = PBXBuildFile; fileRef = B12A11E00000000000000004 /* ControlAnimations.swift */; };
+		B12A11E00000000000000005 /* SaveControlStateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B12A11E00000000000000006 /* SaveControlStateTests.swift */; };
 		ECA1039D77BAAC7A9E5DA77B /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = E5E2F704E8A3F31701361624 /* Assets.xcassets */; };
 		AA2A2C30089E44FFEF55DCC2 /* FaceScoringTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6CA54E5A52CD930B63183BDA /* FaceScoringTests.swift */; };
 		C7EC68AC5C72EDCAAA08EE6B /* BestBaseSelectorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F55E4D76EF2A16767C40470 /* BestBaseSelectorTests.swift */; };
@@ -74,6 +77,9 @@
 		C8710D0271E7D8D2A0891F37 /* FaceMatcher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FaceMatcher.swift; sourceTree = "<group>"; };
 		3278F8D872166E53CFDD95E0 /* LayoutGuide.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LayoutGuide.swift; sourceTree = "<group>"; };
 		A1F4CE001122334455667701 /* FaceAlignment.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FaceAlignment.swift; sourceTree = "<group>"; };
+		B12A11E00000000000000002 /* SaveControlState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SaveControlState.swift; sourceTree = "<group>"; };
+		B12A11E00000000000000004 /* ControlAnimations.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ControlAnimations.swift; sourceTree = "<group>"; };
+		B12A11E00000000000000006 /* SaveControlStateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SaveControlStateTests.swift; sourceTree = "<group>"; };
 		6CA54E5A52CD930B63183BDA /* FaceScoringTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FaceScoringTests.swift; sourceTree = "<group>"; };
 		1F55E4D76EF2A16767C40470 /* BestBaseSelectorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BestBaseSelectorTests.swift; sourceTree = "<group>"; };
 		7B8DAD8054BC73252FE61A2B /* FaceMatcherTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FaceMatcherTests.swift; sourceTree = "<group>"; };
@@ -112,6 +118,7 @@
 				C8710D0271E7D8D2A0891F37 /* FaceMatcher.swift */,
 				3278F8D872166E53CFDD95E0 /* LayoutGuide.swift */,
 				A1F4CE001122334455667701 /* FaceAlignment.swift */,
+				B12A11E00000000000000002 /* SaveControlState.swift */,
 			);
 			path = BestFaceCore;
 			sourceTree = "<group>";
@@ -134,6 +141,7 @@
 				A1F4CE001122334455667703 /* FaceAlignmentTests.swift */,
 				B3A10E11F20C4D5E6A7B8C9D /* OrientationTests.swift */,
 				E5F60718293A4B5C6D7E8F90 /* SessionBatchTests.swift */,
+				B12A11E00000000000000006 /* SaveControlStateTests.swift */,
 			);
 			path = BestFaceCoreTests;
 			sourceTree = "<group>";
@@ -175,6 +183,7 @@
 				1380616DEEB64FB49B6CE5AC /* ReviewView.swift */,
 				B485F908EB31D72777D17DA4 /* PhotoStageView.swift */,
 				4E7A53BF253A05C77270C5C4 /* FacePanelView.swift */,
+				B12A11E00000000000000004 /* ControlAnimations.swift */,
 			);
 			path = Views;
 			sourceTree = "<group>";
@@ -370,6 +379,8 @@
 				23F90EB94B8DA24B33585714 /* FaceMatcher.swift in Sources */,
 				BDC20A97D7F96B2F46ED34CC /* LayoutGuide.swift in Sources */,
 				A1F4CE001122334455667702 /* FaceAlignment.swift in Sources */,
+				B12A11E00000000000000001 /* SaveControlState.swift in Sources */,
+				B12A11E00000000000000003 /* ControlAnimations.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -384,6 +395,7 @@
 				A1F4CE001122334455667704 /* FaceAlignmentTests.swift in Sources */,
 				C4B21F22A31D5E6F7B8C9D0E /* OrientationTests.swift in Sources */,
 				D4E5F60718293A4B5C6D7E8F /* SessionBatchTests.swift in Sources */,
+				B12A11E00000000000000005 /* SaveControlStateTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -465,7 +477,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 11;
+				CURRENT_PROJECT_VERSION = 12;
 				DEVELOPMENT_TEAM = ADSEU43WVG;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -500,7 +512,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 11;
+				CURRENT_PROJECT_VERSION = 12;
 				DEVELOPMENT_TEAM = ADSEU43WVG;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -534,7 +546,7 @@
 
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 11;
+				CURRENT_PROJECT_VERSION = 12;
 				DEVELOPMENT_TEAM = ADSEU43WVG;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
@@ -554,7 +566,7 @@
 
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 11;
+				CURRENT_PROJECT_VERSION = 12;
 				DEVELOPMENT_TEAM = ADSEU43WVG;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;

@@ -24,6 +24,15 @@ struct ReviewView: View {
                 // A tall photo has room for the score note on the picture.
                 // A short one keeps the note in the panel so it does not cover Back or Save.
                 let noteOnPhoto = photoHeight >= 420
+                // The open inner screen keeps Save clear of the status cluster.
+                // The folded cover is narrower than that rule, and the wider
+                // Save, Saving, and Saved labels otherwise run under the camera.
+                let coverCameraClearance = proxy.size.height > proxy.size.width
+                    && proxy.size.width < 520
+                    && proxy.size.width / max(proxy.size.height, 1) > 0.62
+                let trailingClearance = (frames.photo.width > 520 || coverCameraClearance)
+                    ? max(proxy.safeAreaInsets.trailing, 88)
+                    : proxy.safeAreaInsets.trailing
                 // Both panes stay in the tree while the window changes size, so a
                 // fold or rotation does not reset the chosen faces. The photo runs
                 // under the top buttons; those float on the picture. The face picker
@@ -33,7 +42,8 @@ struct ReviewView: View {
                         session: session,
                         topClearance: proxy.safeAreaInsets.top + 52,
                         noteOnPhoto: noteOnPhoto,
-                        floatPicker: !frames.sideBySide
+                        floatPicker: !frames.sideBySide,
+                        topTrailingClearance: trailingClearance
                     )
                         .frame(
                             width: CGFloat(max(photoWidth, 1.0)),
@@ -49,7 +59,7 @@ struct ReviewView: View {
                         .overlay(alignment: .topTrailing) {
                             if !session.photoChromeHidden {
                                 trailingButtons
-                                    .padding(.trailing, 12 + (frames.photo.width > 520 ? max(proxy.safeAreaInsets.trailing, 88) : proxy.safeAreaInsets.trailing))
+                                    .padding(.trailing, 12 + trailingClearance)
                                     .padding(.top, proxy.safeAreaInsets.top + 8)
                             }
                         }
@@ -117,25 +127,14 @@ extension ReviewView {
     private var trailingButtons: some View {
         let row = HStack(spacing: 8) {
             beforeAfterButton
-            Button(role: .destructive) {
+            StartOverSpinButton {
                 session.requestStartOver()
-            } label: {
-                Image(systemName: "arrow.counterclockwise")
             }
-            .accessibilityLabel("Start over")
-            .nativeGlassButton()
 
-            Button {
+            SaveControlButton(phase: session.saveControl.phase) {
                 Task { await session.save() }
-            } label: {
-                if session.isSaving {
-                    ProgressView()
-                } else {
-                    Text("Save")
-                }
             }
             .disabled(session.resultImage == nil || session.isSaving || session.isUpdating)
-            .nativeGlassButton()
         }
         if #available(iOS 26, *) {
             GlassEffectContainer(spacing: 8) { row }
