@@ -19,6 +19,8 @@ struct PreparedSwap: Sendable, Equatable {
     var acceptable: Bool
     /// Hair along the cheek. Use the round 4 mask and color, which stayed even.
     var round4Blend: Bool
+    /// Eyes and mouth interior, in base-photo pixels, Y up. Left empty when unknown.
+    var skinHoles: [Rect2D] = []
 }
 
 /// Warps a donor face onto the base face and blends it through a soft contour mask.
@@ -71,8 +73,10 @@ enum FaceBlend {
             let softened = blur(eroded, width: warped.width, height: warped.height, radius: max(2, Int((faceWidth * 0.045).rounded())))
             // Feather stays inside the jaw. It must not bleed out into the hair.
             mask = zip(softened, solid).map { $0 * $1 }
-            let ring = blur(solid, width: warped.width, height: warped.height, radius: max(feather, Int((faceWidth * 0.08).rounded())))
-            matchColor(&warped, solid: solid, ring: ring, base: canvas, bounds: local)
+            let holes = swap.skinHoles.map {
+                Rect2D(x: $0.x - bounds.x, y: $0.y - bounds.y, width: $0.width, height: $0.height)
+            }
+            matchColor(&warped, solid: solid, base: canvas, holes: holes)
         }
         blend(warped, mask: mask, onto: &canvas, bounds: local)
         guard let patch = canvas.makeImage() else { return base }
@@ -559,40 +563,187 @@ enum FaceBlend {
         }
     }
 
-    /// Shifts the donor face so its light and color match the skin around the base face.
+    /// Shifts the donor face so its skin matches the same person's skin on the base photo.
+    /// Exposure, hue, saturation, and contrast come from cheek and forehead pixels.
+    /// Eyes, mouth interior, hat, hair, and blown highlights are left out of that measurement.
     private static func matchColor(
         _ warped: inout PixelBuffer,
         solid: [Float],
-        ring: [Float],
         base: PixelBuffer,
-        bounds: Rect2D
+        holes: [Rect2D]
     ) {
-        let originX = Int(bounds.x.rounded())
-        let originY = Int(bounds.y.rounded())
-        var donorLabs: [(Double, Double, Double)] = []
-        var baseLabs: [(Double, Double, Double)] = []
+        var donorSkin: [LabColor] = []
+        var baseSkin: [LabColor] = []
         for row in 0..<warped.height {
             for column in 0..<warped.width {
                 let index = row * warped.width + column
-                let inside = solid[index] > 0.5
-                let near = ring[index] > 0.2
-                guard near && !inside else { continue }
-                donorLabs.append(rgbToLab(warped.color(column: column, yUpRow: row)))
-                baseLabs.append(rgbToLab(base.color(x: originX + column, yUp: originY + row)))
+                guard solid[index] > 0.82 else { continue }
+                let point = Point2D(x: Double(column) + 0.5, y: Double(row) + 0.5)
+                if holes.contains(where: { $0.contains(point) }) { continue }
+                let donorColor = warped.color(column: column, yUpRow: row)
+                let baseColor = base.color(x: column, yUp: row)
+                let donorLab = labColor(donorColor)
+                let baseLab = labColor(baseColor)
+                guard SkinColorMatch.isSkin(L: donorLab.L, a: donorLab.a, b: donorLab.b, brightestChannel: brightest(donorColor)),
+                      SkinColorMatch.isSkin(L: baseLab.L, a: baseLab.a, b: baseLab.b, brightestChannel: brightest(baseColor)) else {
+                    continue
+                }
+                donorSkin.append(donorLab)
+                baseSkin.append(baseLab)
             }
         }
-        guard donorLabs.count >= 24, let donorStats = labStats(donorLabs), let baseStats = labStats(baseLabs) else { return }
+        guard donorSkin.count >= 24,
+              let donorStats = SkinColorMatch.stats(donorSkin),
+              let baseStats = SkinColorMatch.stats(baseSkin) else { return }
         for row in 0..<warped.height {
             for column in 0..<warped.width where solid[row * warped.width + column] > 0.2 {
-                let lab = rgbToLab(warped.color(column: column, yUpRow: row))
-                let moved = (
-                    transfer(lab.0, from: donorStats.0, spread: donorStats.1, to: baseStats.0, spread: baseStats.1),
-                    transfer(lab.1, from: donorStats.2, spread: donorStats.3, to: baseStats.2, spread: baseStats.3),
-                    transfer(lab.2, from: donorStats.4, spread: donorStats.5, to: baseStats.4, spread: baseStats.5)
-                )
-                warped.set(column: column, yUpRow: row, color: labToRgb(moved.0, moved.1, moved.2))
+                let lab = labColor(warped.color(column: column, yUpRow: row))
+                let moved = SkinColorMatch.transfer(lab, from: donorStats, to: baseStats)
+                warped.set(column: column, yUpRow: row, color: labToRgb(moved.L, moved.a, moved.b))
             }
         }
+        evenLighting(&warped, solid: solid, base: base, holes: holes)
+    }
+
+    /// A smooth leftover correction when one side of the face is lit differently
+    /// from the other. The grid is coarse, so pores and the smile stay put.
+    private static func evenLighting(
+        _ warped: inout PixelBuffer,
+        solid: [Float],
+        base: PixelBuffer,
+        holes: [Rect2D]
+    ) {
+        let columns = 6
+        let rows = 6
+        var sumL = [Double](repeating: 0, count: columns * rows)
+        var sumA = sumL
+        var sumB = sumL
+        var counts = [Int](repeating: 0, count: columns * rows)
+        for row in 0..<warped.height {
+            for column in 0..<warped.width {
+                let index = row * warped.width + column
+                guard solid[index] > 0.82 else { continue }
+                let point = Point2D(x: Double(column) + 0.5, y: Double(row) + 0.5)
+                if holes.contains(where: { $0.contains(point) }) { continue }
+                let donorColor = warped.color(column: column, yUpRow: row)
+                let baseColor = base.color(x: column, yUp: row)
+                let donorLab = labColor(donorColor)
+                let baseLab = labColor(baseColor)
+                guard SkinColorMatch.isSkin(L: donorLab.L, a: donorLab.a, b: donorLab.b, brightestChannel: brightest(donorColor)),
+                      SkinColorMatch.isSkin(L: baseLab.L, a: baseLab.a, b: baseLab.b, brightestChannel: brightest(baseColor)) else {
+                    continue
+                }
+                let cell = cellIndex(column: column, row: row, width: warped.width, height: warped.height, columns: columns, rows: rows)
+                sumL[cell] += baseLab.L - donorLab.L
+                sumA[cell] += baseLab.a - donorLab.a
+                sumB[cell] += baseLab.b - donorLab.b
+                counts[cell] += 1
+            }
+        }
+        var residualL = [Double](repeating: 0, count: columns * rows)
+        var residualA = residualL
+        var residualB = residualL
+        var known = [Bool](repeating: false, count: columns * rows)
+        for cell in 0..<(columns * rows) where counts[cell] >= 8 {
+            residualL[cell] = sumL[cell] / Double(counts[cell])
+            residualA[cell] = sumA[cell] / Double(counts[cell])
+            residualB[cell] = sumB[cell] / Double(counts[cell])
+            known[cell] = true
+        }
+        guard known.contains(true) else { return }
+        fillMissing(&residualL, known: known, columns: columns, rows: rows)
+        fillMissing(&residualA, known: known, columns: columns, rows: rows)
+        fillMissing(&residualB, known: known, columns: columns, rows: rows)
+        residualL = blurGrid(residualL, columns: columns, rows: rows)
+        residualA = blurGrid(residualA, columns: columns, rows: rows)
+        residualB = blurGrid(residualB, columns: columns, rows: rows)
+        for row in 0..<warped.height {
+            for column in 0..<warped.width where solid[row * warped.width + column] > 0.2 {
+                let fx = (Double(column) + 0.5) / Double(warped.width) * Double(columns) - 0.5
+                let fy = (Double(row) + 0.5) / Double(warped.height) * Double(rows) - 0.5
+                let dL = clampResidual(sampleGrid(residualL, columns: columns, rows: rows, x: fx, y: fy), limit: 4)
+                let da = clampResidual(sampleGrid(residualA, columns: columns, rows: rows, x: fx, y: fy), limit: 3)
+                let db = clampResidual(sampleGrid(residualB, columns: columns, rows: rows, x: fx, y: fy), limit: 3)
+                if abs(dL) < 0.15 && abs(da) < 0.15 && abs(db) < 0.15 { continue }
+                let lab = labColor(warped.color(column: column, yUpRow: row))
+                warped.set(
+                    column: column,
+                    yUpRow: row,
+                    color: labToRgb(lab.L + dL * 0.7, lab.a + da * 0.7, lab.b + db * 0.7)
+                )
+            }
+        }
+    }
+
+    private static func brightest(_ color: PixelColor) -> Double {
+        max(color.red, max(color.green, color.blue))
+    }
+
+    private static func labColor(_ color: PixelColor) -> LabColor {
+        let lab = rgbToLab(color)
+        return LabColor(L: lab.0, a: lab.1, b: lab.2)
+    }
+
+    private static func cellIndex(column: Int, row: Int, width: Int, height: Int, columns: Int, rows: Int) -> Int {
+        let cellX = min(columns - 1, max(0, column * columns / max(width, 1)))
+        let cellY = min(rows - 1, max(0, row * rows / max(height, 1)))
+        return cellY * columns + cellX
+    }
+
+    private static func fillMissing(_ values: inout [Double], known: [Bool], columns: Int, rows: Int) {
+        for cell in values.indices where !known[cell] {
+            let x = cell % columns
+            let y = cell / columns
+            var best = Double.greatestFiniteMagnitude
+            var chosen = 0.0
+            for other in values.indices where known[other] {
+                let dx = Double(other % columns - x)
+                let dy = Double(other / columns - y)
+                let distance = dx * dx + dy * dy
+                if distance < best {
+                    best = distance
+                    chosen = values[other]
+                }
+            }
+            values[cell] = chosen
+        }
+    }
+
+    private static func blurGrid(_ values: [Double], columns: Int, rows: Int) -> [Double] {
+        var blurred = values
+        for y in 0..<rows {
+            for x in 0..<columns {
+                var sum = 0.0
+                var count = 0.0
+                for oy in -1...1 {
+                    for ox in -1...1 {
+                        let nx = x + ox
+                        let ny = y + oy
+                        guard nx >= 0, ny >= 0, nx < columns, ny < rows else { continue }
+                        sum += values[ny * columns + nx]
+                        count += 1
+                    }
+                }
+                blurred[y * columns + x] = sum / count
+            }
+        }
+        return blurred
+    }
+
+    private static func sampleGrid(_ values: [Double], columns: Int, rows: Int, x: Double, y: Double) -> Double {
+        let x0 = min(columns - 1, max(0, Int(floor(x))))
+        let y0 = min(rows - 1, max(0, Int(floor(y))))
+        let x1 = min(columns - 1, x0 + 1)
+        let y1 = min(rows - 1, y0 + 1)
+        let tx = min(1, max(0, x - Double(x0)))
+        let ty = min(1, max(0, y - Double(y0)))
+        let top = values[y0 * columns + x0] * (1 - tx) + values[y0 * columns + x1] * tx
+        let bottom = values[y1 * columns + x0] * (1 - tx) + values[y1 * columns + x1] * tx
+        return top * (1 - ty) + bottom * ty
+    }
+
+    private static func clampResidual(_ value: Double, limit: Double) -> Double {
+        min(limit, max(-limit, value))
     }
 
     private static func transfer(_ value: Double, from mean: Double, spread sourceSpread: Double, to destinationMean: Double, spread destinationSpread: Double) -> Double {

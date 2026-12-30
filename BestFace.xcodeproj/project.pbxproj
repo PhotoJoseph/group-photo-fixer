@@ -30,6 +30,8 @@
 		BDC20A97D7F96B2F46ED34CC /* LayoutGuide.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3278F8D872166E53CFDD95E0 /* LayoutGuide.swift */; };
 		A1F4CE001122334455667702 /* FaceAlignment.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1F4CE001122334455667701 /* FaceAlignment.swift */; };
 		B12A11E00000000000000001 /* SaveControlState.swift in Sources */ = {isa = PBXBuildFile; fileRef = B12A11E00000000000000002 /* SaveControlState.swift */; };
+		C010C0A70000000000000001 /* SkinColorMatch.swift in Sources */ = {isa = PBXBuildFile; fileRef = C010C0A70000000000000002 /* SkinColorMatch.swift */; };
+		C010C0A70000000000000003 /* SkinColorMatchTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C010C0A70000000000000004 /* SkinColorMatchTests.swift */; };
 		B12A11E00000000000000003 /* ControlAnimations.swift in Sources */ = {isa = PBXBuildFile; fileRef = B12A11E00000000000000004 /* ControlAnimations.swift */; };
 		B12A11E00000000000000005 /* SaveControlStateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B12A11E00000000000000006 /* SaveControlStateTests.swift */; };
 		ECA1039D77BAAC7A9E5DA77B /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = E5E2F704E8A3F31701361624 /* Assets.xcassets */; };
@@ -80,6 +82,8 @@
 		B12A11E00000000000000002 /* SaveControlState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SaveControlState.swift; sourceTree = "<group>"; };
 		B12A11E00000000000000004 /* ControlAnimations.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ControlAnimations.swift; sourceTree = "<group>"; };
 		B12A11E00000000000000006 /* SaveControlStateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SaveControlStateTests.swift; sourceTree = "<group>"; };
+		C010C0A70000000000000002 /* SkinColorMatch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SkinColorMatch.swift; sourceTree = "<group>"; };
+		C010C0A70000000000000004 /* SkinColorMatchTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SkinColorMatchTests.swift; sourceTree = "<group>"; };
 		6CA54E5A52CD930B63183BDA /* FaceScoringTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FaceScoringTests.swift; sourceTree = "<group>"; };
 		1F55E4D76EF2A16767C40470 /* BestBaseSelectorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BestBaseSelectorTests.swift; sourceTree = "<group>"; };
 		7B8DAD8054BC73252FE61A2B /* FaceMatcherTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FaceMatcherTests.swift; sourceTree = "<group>"; };
@@ -119,6 +123,7 @@
 				3278F8D872166E53CFDD95E0 /* LayoutGuide.swift */,
 				A1F4CE001122334455667701 /* FaceAlignment.swift */,
 				B12A11E00000000000000002 /* SaveControlState.swift */,
+				C010C0A70000000000000002 /* SkinColorMatch.swift */,
 			);
 			path = BestFaceCore;
 			sourceTree = "<group>";
@@ -142,6 +147,7 @@
 				B3A10E11F20C4D5E6A7B8C9D /* OrientationTests.swift */,
 				E5F60718293A4B5C6D7E8F90 /* SessionBatchTests.swift */,
 				B12A11E00000000000000006 /* SaveControlStateTests.swift */,
+				C010C0A70000000000000004 /* SkinColorMatchTests.swift */,
 			);
 			path = BestFaceCoreTests;
 			sourceTree = "<group>";
@@ -380,6 +386,7 @@
 				BDC20A97D7F96B2F46ED34CC /* LayoutGuide.swift in Sources */,
 				A1F4CE001122334455667702 /* FaceAlignment.swift in Sources */,
 				B12A11E00000000000000001 /* SaveControlState.swift in Sources */,
+				C010C0A70000000000000001 /* SkinColorMatch.swift in Sources */,
 				B12A11E00000000000000003 /* ControlAnimations.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -396,6 +403,7 @@
 				C4B21F22A31D5E6F7B8C9D0E /* OrientationTests.swift in Sources */,
 				D4E5F60718293A4B5C6D7E8F /* SessionBatchTests.swift in Sources */,
 				B12A11E00000000000000005 /* SaveControlStateTests.swift in Sources */,
+				C010C0A70000000000000003 /* SkinColorMatchTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

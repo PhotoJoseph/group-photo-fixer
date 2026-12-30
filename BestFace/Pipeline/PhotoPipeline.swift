@@ -354,6 +354,9 @@ enum PhotoPipeline {
             width: swap.destinationBox.width * baseX,
             height: swap.destinationBox.height * baseY
         )
+        scaled.skinHoles = swap.skinHoles.map {
+            Rect2D(x: $0.x * baseX, y: $0.y * baseY, width: $0.width * baseX, height: $0.height * baseY)
+        }
         return scaled
     }
 
@@ -481,8 +484,38 @@ enum PhotoPipeline {
             destinationBox: baseFace.pixelEllipse,
             residual: residual,
             acceptable: acceptable,
-            round4Blend: false
+            round4Blend: false,
+            skinHoles: skinHoles(for: baseFace)
         )
+    }
+
+    /// Eyes and the mouth interior. Skin color is measured beside them, not on them.
+    private static func skinHoles(for face: ReadFace) -> [Rect2D] {
+        let faceWidth = max(face.pixelEllipse.width, 8)
+        var holes: [Rect2D] = []
+        let eyeRadius = faceWidth * 0.18
+        for eye in [face.landmarks.leftEye, face.landmarks.rightEye] {
+            guard let eye else { continue }
+            holes.append(Rect2D(
+                x: eye.x - eyeRadius,
+                y: eye.y - eyeRadius,
+                width: eyeRadius * 2,
+                height: eyeRadius * 2
+            ))
+        }
+        if let left = face.landmarks.mouthLeft, let right = face.landmarks.mouthRight {
+            let mouthWidth = max(8, right.x - left.x)
+            let center = face.landmarks.mouthCenter ?? Point2D(x: (left.x + right.x) / 2, y: (left.y + right.y) / 2)
+            let holeWidth = mouthWidth * 0.62
+            let holeHeight = mouthWidth * 0.34
+            holes.append(Rect2D(
+                x: center.x - holeWidth / 2,
+                y: center.y - holeHeight / 2,
+                width: holeWidth,
+                height: holeHeight
+            ))
+        }
+        return holes
     }
 
     private static func paddedFaceBox(_ box: Rect2D, image: CGImage) -> Rect2D {
