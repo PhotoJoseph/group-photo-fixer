@@ -228,6 +228,38 @@ enum LayoutGuide {
         )
     }
 
+    /// Photo rectangle in the overlay, from the fitted size and the live zoom.
+    /// A rotation changes the fit. The previous orientation's canvas size must
+    /// not be reused, or the boxes stay on the old rectangle while the photo refits.
+    /// Pillarbox and letterbox show up as a negative content offset.
+    static func displayedPhotoFrame(
+        fittedWidth: Double,
+        fittedHeight: Double,
+        zoom: Double,
+        canvasOriginX: Double,
+        canvasOriginY: Double,
+        contentOffsetX: Double,
+        contentOffsetY: Double
+    ) -> Rect2D {
+        let scale = max(zoom, 0.01)
+        return Rect2D(
+            x: canvasOriginX - contentOffsetX,
+            y: canvasOriginY - contentOffsetY,
+            width: max(0, fittedWidth * scale),
+            height: max(0, fittedHeight * scale)
+        )
+    }
+
+    /// Keeps a face outline on the photo. A face at the edge can extend past
+    /// the picture, and the stroke should stop at the picture's edge.
+    static func clippedFaceOverlay(_ box: Rect2D, to image: Rect2D) -> Rect2D {
+        let x = max(box.x, image.x)
+        let y = max(box.y, image.y)
+        let maxX = min(box.maxX, image.maxX)
+        let maxY = min(box.maxY, image.maxY)
+        return Rect2D(x: x, y: y, width: max(0, maxX - x), height: max(0, maxY - y))
+    }
+
     /// Face boxes and numbers stay on the photo only while the review chrome is showing.
     static func faceMarksVisible(chromeHidden: Bool) -> Bool {
         !chromeHidden

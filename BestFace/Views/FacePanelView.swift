@@ -192,8 +192,15 @@ struct PersonCard: View {
     }
 
     private func versionButton(_ version: FaceVersion, personID: Int) -> some View {
-        let selected = session.choices[personID] == version.shotIndex
+        let shown = session.choices[personID] ?? session.baseShotIndex
+        let selected = shown == version.shotIndex
         let isBest = session.automaticChoices[personID] == version.shotIndex
+        let title: String = {
+            if !version.canUse { return "Poor match" }
+            if version.shotIndex == session.baseShotIndex { return "Base" }
+            if isBest { return "Best" }
+            return "Shot \(version.shotIndex + 1)"
+        }()
         return Button {
             session.choose(personID: personID, shotIndex: version.shotIndex)
         } label: {
@@ -201,7 +208,7 @@ struct PersonCard: View {
                 faceThumbnail(version.thumbnailJPEG, selected: selected)
                 Text(scorePercent(version.score.total))
                     .font(.caption.monospacedDigit().weight(.semibold))
-                Text(version.canUse ? (isBest ? "Best" : "Shot \(version.shotIndex + 1)") : "Poor match")
+                Text(title)
                     .font(.caption2)
                     .foregroundStyle(.secondary)
             }

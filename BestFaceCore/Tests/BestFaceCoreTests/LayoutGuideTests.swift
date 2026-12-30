@@ -496,6 +496,76 @@ final class LayoutGuideTests: XCTestCase {
         XCTAssertEqual(alreadyClear, 0, accuracy: 0.001)
     }
 
+    func testLandscapePillarboxKeepsFaceBoxesOnThePhotoAfterRotation() {
+        // A tall photo on a phone turned sideways. The picture is fitted to the
+        // pane height and pillarboxed. Boxes use that fitted frame, not the
+        // portrait canvas left over from before the rotation.
+        let paneWidth = 532.0
+        let paneHeight = 375.0
+        let fit = LayoutGuide.aspectFit(
+            imageWidth: 1200,
+            imageHeight: 1600,
+            containerWidth: paneWidth,
+            containerHeight: paneHeight
+        )
+        let inset = (paneWidth - fit.width) / 2
+        let frame = LayoutGuide.displayedPhotoFrame(
+            fittedWidth: fit.width,
+            fittedHeight: fit.height,
+            zoom: 1,
+            canvasOriginX: 0,
+            canvasOriginY: 0,
+            contentOffsetX: -inset,
+            contentOffsetY: 0
+        )
+        XCTAssertEqual(frame.x, inset, accuracy: 0.01)
+        XCTAssertEqual(frame.width, fit.width, accuracy: 0.01)
+        XCTAssertEqual(frame.height, paneHeight, accuracy: 0.01)
+
+        let face = Rect2D(x: 0.394, y: 0.180, width: 0.139, height: 0.078)
+        let box = LayoutGuide.faceOverlayRect(normalizedTopLeft: face, imageFrame: frame)
+        XCTAssertEqual(box.x, frame.x + face.x * frame.width, accuracy: 0.01)
+        XCTAssertEqual(box.y, face.y * frame.height, accuracy: 0.01)
+        XCTAssertGreaterThanOrEqual(box.x, frame.x - 0.01)
+        XCTAssertLessThanOrEqual(box.maxX, frame.maxX + 0.01)
+
+        // The stale portrait frame from the rotation bug is wider than the
+        // landscape fit. A box mapped onto it lands off the face.
+        let stale = Rect2D(x: inset, y: 0, width: 339.8, height: 604)
+        let staleBox = LayoutGuide.faceOverlayRect(normalizedTopLeft: face, imageFrame: stale)
+        XCTAssertGreaterThan(staleBox.x, box.x + 20)
+        XCTAssertGreaterThan(staleBox.y, box.y + 20)
+    }
+
+    func testPortraitPillarboxAfterRotatingBack() {
+        let paneWidth = 375.0
+        let paneHeight = 604.0
+        let fit = LayoutGuide.aspectFit(
+            imageWidth: 1200,
+            imageHeight: 1600,
+            containerWidth: paneWidth,
+            containerHeight: paneHeight
+        )
+        let inset = (paneWidth - fit.width) / 2
+        let frame = LayoutGuide.displayedPhotoFrame(
+            fittedWidth: fit.width,
+            fittedHeight: fit.height,
+            zoom: 1,
+            canvasOriginX: 0,
+            canvasOriginY: 0,
+            contentOffsetX: -inset,
+            contentOffsetY: 0
+        )
+        let face = Rect2D(x: 0.82, y: 0.22, width: 0.28, height: 0.16)
+        let box = LayoutGuide.clippedFaceOverlay(
+            LayoutGuide.faceOverlayRect(normalizedTopLeft: face, imageFrame: frame),
+            to: frame
+        )
+        XCTAssertLessThanOrEqual(box.maxX, frame.maxX + 0.01)
+        XCTAssertGreaterThan(box.width, 1)
+        XCTAssertEqual(box.maxX, frame.maxX, accuracy: 0.5)
+    }
+
     func testAspectFitOfNothingIsEmpty() {
         XCTAssertEqual(
             LayoutGuide.aspectFit(imageWidth: 0, imageHeight: 10, containerWidth: 10, containerHeight: 10),

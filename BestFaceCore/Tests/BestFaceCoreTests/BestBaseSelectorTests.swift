@@ -82,6 +82,21 @@ final class BestBaseSelectorTests: XCTestCase {
         XCTAssertEqual(BestBaseSelector.bestShotPerPerson(scores: scores)[1], 0)
     }
 
+    func testASkippedPasteShowsTheBaseFace() {
+        XCTAssertEqual(BestBaseSelector.shownShot(choice: 0, base: 2, pasted: false), 2)
+        XCTAssertEqual(BestBaseSelector.shownShot(choice: 0, base: 2, pasted: true), 0)
+        XCTAssertEqual(BestBaseSelector.shownShot(choice: nil, base: 2, pasted: false), 2)
+        XCTAssertEqual(BestBaseSelector.shownShot(choice: 2, base: 2, pasted: false), 2)
+        let matched = BestBaseSelector.choicesMatchingPicture(
+            choices: [0: 0, 1: 2, 2: 1],
+            base: 2,
+            skippedPeople: [0]
+        )
+        XCTAssertEqual(matched[0], 2)
+        XCTAssertEqual(matched[1], 2)
+        XCTAssertEqual(matched[2], 1)
+    }
+
     func testSwapsLeaveOutFacesAlreadyOnTheBase() {
         let swaps = BestBaseSelector.swaps(base: 1, choices: [0: 1, 1: 0, 2: 1])
         XCTAssertEqual(swaps, [1: 0])

@@ -144,6 +144,7 @@ struct FacePickerBar: View {
     var body: some View {
         if let person = session.selectedPerson {
             let number = session.displayNumber(for: person.id)
+            let shown = session.choices[person.id] ?? session.baseShotIndex
             if stacked {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack(spacing: 6) {
@@ -170,11 +171,21 @@ struct FacePickerBar: View {
 
                     FaceOdometerLabel(number: number, direction: session.selectionStepDirection)
 
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 8) {
-                            ForEach(person.versions) { version in
-                                versionButton(version, personID: person.id)
+                    ScrollViewReader { proxy in
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 8) {
+                                ForEach(person.versions) { version in
+                                    versionButton(version, personID: person.id)
+                                        .id(version.shotIndex)
+                                }
                             }
+                        }
+                        .onAppear { proxy.scrollTo(shown, anchor: .center) }
+                        .onChange(of: shown) { _, shot in
+                            proxy.scrollTo(shot, anchor: .center)
+                        }
+                        .onChange(of: person.id) { _, _ in
+                            proxy.scrollTo(shown, anchor: .center)
                         }
                     }
                     .frame(minWidth: 72, maxWidth: .infinity)
@@ -204,14 +215,21 @@ struct FacePickerBar: View {
     }
 
     private func versionButton(_ version: FaceVersion, personID: Int) -> some View {
-        let selected = session.choices[personID] == version.shotIndex
+        let shown = session.choices[personID] ?? session.baseShotIndex
+        let selected = shown == version.shotIndex
         let isBest = session.automaticChoices[personID] == version.shotIndex
+        let title: String = {
+            if !version.canUse { return "Poor match" }
+            if version.shotIndex == session.baseShotIndex { return "Base" }
+            if isBest { return "Best" }
+            return "Shot \(version.shotIndex + 1)"
+        }()
         return Button {
             session.choose(personID: personID, shotIndex: version.shotIndex)
         } label: {
             VStack(spacing: 2) {
                 faceThumbnail(version.thumbnailJPEG, side: 72, selected: selected)
-                Text(version.canUse ? (isBest ? "Best" : "Shot \(version.shotIndex + 1)") : "Poor match")
+                Text(title)
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
@@ -386,10 +404,11 @@ private final class ZoomScrollView: UIScrollView, UIScrollViewDelegate, UIGestur
         let fit = fitted(image.size, in: available)
         guard fit.width > 1, fit.height > 1 else { return }
         let sizeChanged = abs(fit.width - appliedFit.width) > 0.5 || abs(fit.height - appliedFit.height) > 0.5
+        let canvasMismatch = abs(canvas.bounds.width - fit.width) > 0.5 || abs(canvas.bounds.height - fit.height) > 0.5
         let boundsChanged = bounds.size != lastBounds
         lastBounds = bounds.size
         fittedSize = fit
-        if sizeChanged || resetZoom {
+        if sizeChanged || resetZoom || canvasMismatch {
             // Zoom back to 1 before resizing. Doing it afterwards lets the
             // scroll view treat the new frame as already zoomed and shrink it.
             setZoomScale(1, animated: false)
@@ -492,18 +511,19 @@ private final class ZoomScrollView: UIScrollView, UIScrollViewDelegate, UIGestur
     /// Photo rectangle in the overlay's drawing space, origin at the visible top-left.
     /// Uses the live zoom scale and content offset so a pinch moves the boxes with the photo.
     private func displayedImageFrame() -> CGRect {
-        let scale = zoomScale
-        let presented = canvas.layer.presentation()
-        let origin = presented?.frame.origin ?? canvas.frame.origin
-        let size = presented?.frame.size ?? CGSize(width: fittedSize.width * scale, height: fittedSize.height * scale)
-        let width = size.width > 1 ? size.width : fittedSize.width * scale
-        let height = size.height > 1 ? size.height : fittedSize.height * scale
-        return CGRect(
-            x: origin.x - contentOffset.x,
-            y: origin.y - contentOffset.y,
-            width: width,
-            height: height
+        // Size the photo from the current fit and zoom. After a rotation the
+        // presentation layer can still report the previous orientation's canvas,
+        // and mapping the boxes onto that stale frame slides them off the faces.
+        let frame = LayoutGuide.displayedPhotoFrame(
+            fittedWidth: Double(fittedSize.width),
+            fittedHeight: Double(fittedSize.height),
+            zoom: Double(zoomScale),
+            canvasOriginX: Double(canvas.frame.origin.x),
+            canvasOriginY: Double(canvas.frame.origin.y),
+            contentOffsetX: Double(contentOffset.x),
+            contentOffsetY: Double(contentOffset.y)
         )
+        return CGRect(x: frame.x, y: frame.y, width: frame.width, height: frame.height)
     }
 
     /// Tell the stage whether this face can clear a bottom chooser. The check
@@ -566,7 +586,10 @@ private final class ZoomScrollView: UIScrollView, UIScrollViewDelegate, UIGestur
             height: Double(imageFrame.height)
         )
         boxes.boxes = faces.map { face in
-            let placed = LayoutGuide.faceOverlayRect(normalizedTopLeft: face.hotspot, imageFrame: drawn)
+            let placed = LayoutGuide.clippedFaceOverlay(
+                LayoutGuide.faceOverlayRect(normalizedTopLeft: face.hotspot, imageFrame: drawn),
+                to: drawn
+            )
             return FaceBoxOverlay.Box(
                 rect: CGRect(x: placed.x, y: placed.y, width: placed.width, height: placed.height),
                 number: face.number,

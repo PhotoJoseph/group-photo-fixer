@@ -13,6 +13,8 @@ struct CompositingPlan: Sendable {
 struct RenderedPhoto: Sendable {
     var jpeg: Data
     var skippedSwaps: Int
+    /// People whose chosen face was not pasted, so the picture still shows the base.
+    var skippedPeople: [Int] = []
 }
 
 /// Pastes each chosen face onto the base photo in that face's own geometry.
@@ -34,6 +36,7 @@ enum FaceCompositor {
         guard images.indices.contains(baseIndex) else { return nil }
         var current = images[baseIndex]
         var skipped = 0
+        var skippedPeople: [Int] = []
         let chosen = BestBaseSelector.swaps(base: baseIndex, choices: choices)
         for (personID, shotIndex) in chosen.sorted(by: { $0.key < $1.key }) {
             guard images.indices.contains(shotIndex),
@@ -41,11 +44,12 @@ enum FaceCompositor {
                   swap.acceptable,
                   let pasted = FaceBlend.paste(base: current, source: images[shotIndex], swap: swap) else {
                 skipped += 1
+                skippedPeople.append(personID)
                 continue
             }
             current = pasted
         }
         guard let jpeg = ImageCoding.jpegData(current, quality: 0.92) else { return nil }
-        return RenderedPhoto(jpeg: jpeg, skippedSwaps: skipped)
+        return RenderedPhoto(jpeg: jpeg, skippedSwaps: skipped, skippedPeople: skippedPeople)
     }
 }

@@ -62,9 +62,35 @@ enum ImageCoding {
         ).integral
         let bounds = CGRect(x: 0, y: 0, width: CGFloat(image.width), height: CGFloat(image.height))
         let crop = pixel.intersection(bounds)
-        guard crop.width >= 2, crop.height >= 2, let cropped = image.cropping(to: crop) else {
-            return nil
-        }
+        guard crop.width >= 2, crop.height >= 2 else { return nil }
+        // Draw the upright photo shifted so this crop fills the bitmap.
+        // CGImage.cropping shares the parent buffer, and on iOS the later
+        // draw can sample the wrong region, which turns a face chip into background.
+        let width = Int(crop.width)
+        let height = Int(crop.height)
+        guard let context = CGContext(
+            data: nil,
+            width: width,
+            height: height,
+            bitsPerComponent: 8,
+            bytesPerRow: 0,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else { return nil }
+        context.interpolationQuality = .medium
+        // Context y grows upward. The crop's top edge is `crop.minY` from the top
+        // of the photo, so the photo is shifted until that edge sits at the top.
+        let yShift = -(CGFloat(image.height) - crop.maxY)
+        context.draw(
+            image,
+            in: CGRect(
+                x: -crop.minX,
+                y: yShift,
+                width: CGFloat(image.width),
+                height: CGFloat(image.height)
+            )
+        )
+        guard let cropped = context.makeImage() else { return nil }
         return thumbnailJPEG(cropped, maxPixel: maxPixel, quality: 0.82)
     }
 

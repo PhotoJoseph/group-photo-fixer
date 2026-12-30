@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct ReviewView: View {
     @Bindable var session: SessionModel
@@ -11,6 +12,10 @@ struct ReviewView: View {
             GeometryReader { proxy in
                 let image = session.displayImage ?? session.resultImage
                 let aspect = image.map { Double($0.size.width) / Double(max($0.size.height, 1)) }
+                // This reader ignores the safe area so the photo can run edge to edge.
+                // Its own insets are then zero, which parked Back under the clock and
+                // Save under the battery. The window still knows the real insets.
+                let safe = windowSafeAreaInsets
                 let frames = LayoutGuide.frames(
                     width: Double(proxy.size.width),
                     height: Double(proxy.size.height),
@@ -31,8 +36,8 @@ struct ReviewView: View {
                     && proxy.size.width < 520
                     && proxy.size.width / max(proxy.size.height, 1) > 0.62
                 let trailingClearance = (frames.photo.width > 520 || coverCameraClearance)
-                    ? max(proxy.safeAreaInsets.trailing, 88)
-                    : proxy.safeAreaInsets.trailing
+                    ? max(safe.trailing, 88)
+                    : safe.trailing
                 // Both panes stay in the tree while the window changes size, so a
                 // fold or rotation does not reset the chosen faces. The photo runs
                 // under the top buttons; those float on the picture. The face picker
@@ -40,7 +45,7 @@ struct ReviewView: View {
                 ZStack(alignment: .topLeading) {
                     PhotoStageView(
                         session: session,
-                        topClearance: proxy.safeAreaInsets.top + 52,
+                        topClearance: safe.top + 52,
                         noteOnPhoto: noteOnPhoto,
                         floatPicker: !frames.sideBySide,
                         topTrailingClearance: trailingClearance
@@ -52,15 +57,15 @@ struct ReviewView: View {
                         .overlay(alignment: .topLeading) {
                             if !session.photoChromeHidden {
                                 backButton
-                                    .padding(.leading, 33 + proxy.safeAreaInsets.leading)
-                                    .padding(.top, proxy.safeAreaInsets.top + 8)
+                                    .padding(.leading, 33 + safe.leading)
+                                    .padding(.top, safe.top + 8)
                             }
                         }
                         .overlay(alignment: .topTrailing) {
                             if !session.photoChromeHidden {
                                 trailingButtons
                                     .padding(.trailing, 12 + trailingClearance)
-                                    .padding(.top, proxy.safeAreaInsets.top + 8)
+                                    .padding(.top, safe.top + 8)
                             }
                         }
                         .offset(
@@ -73,9 +78,9 @@ struct ReviewView: View {
                             noteInPanel: !noteOnPhoto,
                             embedPicker: frames.sideBySide,
                             wideBand: !frames.sideBySide && frames.panel.width >= 800,
-                            topInset: frames.sideBySide ? proxy.safeAreaInsets.top + 8 : 4,
-                            bottomInset: proxy.safeAreaInsets.bottom,
-                            sideInset: max(proxy.safeAreaInsets.leading, proxy.safeAreaInsets.trailing)
+                            topInset: frames.sideBySide ? safe.top + 8 : 4,
+                            bottomInset: safe.bottom,
+                            sideInset: max(safe.leading, safe.trailing)
                         )
                             .frame(width: CGFloat(max(frames.panel.width, 1.0)), height: CGFloat(max(frames.panel.height, 1.0)))
                             .offset(x: CGFloat(frames.panel.x), y: CGFloat(frames.panel.y))
@@ -99,6 +104,15 @@ struct ReviewView: View {
         }
     }
 
+}
+
+/// Safe-area insets of the key window. The review layout ignores the safe area,
+/// so a GeometryReader inside it reports zeros on notch and Dynamic Island phones.
+private var windowSafeAreaInsets: EdgeInsets {
+    let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+    let window = scenes.flatMap(\.windows).first(where: \.isKeyWindow) ?? scenes.first?.windows.first
+    guard let inset = window?.safeAreaInsets else { return EdgeInsets() }
+    return EdgeInsets(top: inset.top, leading: inset.left, bottom: inset.bottom, trailing: inset.right)
 }
 
 extension ReviewView {

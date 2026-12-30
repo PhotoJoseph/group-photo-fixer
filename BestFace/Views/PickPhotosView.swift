@@ -5,6 +5,7 @@ import UIKit
 struct PickPhotosView: View {
     @Bindable var session: SessionModel
     @State private var showExplanation = false
+    @State private var confirmClear = false
 
     private let columns = [GridItem(.adaptive(minimum: 112, maximum: 180), spacing: 12)]
 
@@ -83,11 +84,23 @@ struct PickPhotosView: View {
                 .controlSize(.large)
                 .disabled(session.drafts.count < 2 || session.isWorking)
 
-                Button("Start over", role: .destructive) {
-                    session.requestStartOver()
+                Button("Clear selected photos", role: .destructive) {
+                    confirmClear = true
                 }
                 .frame(maxWidth: .infinity)
-                .disabled(!session.canStartOver)
+                .disabled(session.drafts.isEmpty)
+                .confirmationDialog(
+                    "Clear the selected photos?",
+                    isPresented: $confirmClear,
+                    titleVisibility: .visible
+                ) {
+                    Button("Clear selected photos", role: .destructive) {
+                        session.startOver()
+                    }
+                    Button("Cancel", role: .cancel) {}
+                } message: {
+                    Text("This removes the photos you picked. You can choose them again. Your originals stay in Photos.")
+                }
 
                 Text(versionLabel)
                     .font(.caption2)

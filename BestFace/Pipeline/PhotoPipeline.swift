@@ -223,16 +223,23 @@ enum PhotoPipeline {
             }
         }
 
-        let choices = BestBaseSelector.bestShotPerPerson(scores: usable)
+        let automaticChoices = BestBaseSelector.bestShotPerPerson(scores: usable)
         progress("Blending the best faces…")
         guard let rendered = FaceCompositor.render(
             images: images,
             baseIndex: base,
             swaps: swaps,
-            choices: choices
+            choices: automaticChoices
         ) else {
             throw PipelineError.noFaces
         }
+        // A paste that did not land leaves the base face on the picture.
+        // The recorded choice has to follow that picture.
+        let choices = BestBaseSelector.choicesMatchingPicture(
+            choices: automaticChoices,
+            base: base,
+            skippedPeople: Set(rendered.skippedPeople)
+        )
 
         let visible = matched
             .filter { $0.appearance[base] != nil }
@@ -246,8 +253,12 @@ enum PhotoPipeline {
             let baseFace = faces[base][person.appearance[base]!]
             let hotspot = topLeftNormalized(baseFace.visionBox)
             let previewWindow = paddedFaceBox(baseFace.pixelEllipse, image: images[base])
-            let versions = person.appearance.keys.sorted().map { shot -> FaceVersion in
-                let face = faces[shot][person.appearance[shot]!]
+            // The base face is always a choice, even when every other shot is a poor match.
+            var shotsForPerson = Set(person.appearance.keys)
+            shotsForPerson.insert(base)
+            let versions = shotsForPerson.sorted().compactMap { shot -> FaceVersion? in
+                guard let faceIndex = person.appearance[shot] else { return nil }
+                let face = faces[shot][faceIndex]
                 let swap = swaps.first { $0.personID == person.id && $0.shotIndex == shot }
                 let canUse = shot == base || swap?.acceptable == true
                 let thumbnail = faceThumbnailJPEG(
@@ -300,7 +311,7 @@ enum PhotoPipeline {
             shots: shots,
             baseShotIndex: base,
             choices: choices,
-            automaticChoices: choices,
+            automaticChoices: automaticChoices,
             resultJPEG: rendered.jpeg,
             note: notes.isEmpty ? nil : notes.joined(separator: " ")
         )

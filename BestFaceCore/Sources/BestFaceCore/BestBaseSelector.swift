@@ -135,4 +135,25 @@ enum BestBaseSelector {
     static func swaps(base: Int, choices: [Int: Int]) -> [Int: Int] {
         choices.filter { $0.value != base }
     }
+
+    /// The shot whose face is actually on the picture.
+    /// A missing choice is the base. A choice whose paste did not land stays on the base,
+    /// so the chooser cannot highlight a shot the photo is not showing.
+    static func shownShot(choice: Int?, base: Int, pasted: Bool) -> Int {
+        guard let choice, choice != base, pasted else { return base }
+        return choice
+    }
+
+    /// After a render, drop any choice whose face was left as the base.
+    static func choicesMatchingPicture(
+        choices: [Int: Int],
+        base: Int,
+        skippedPeople: Set<Int>
+    ) -> [Int: Int] {
+        var matched = choices
+        for person in skippedPeople {
+            matched[person] = base
+        }
+        return matched
+    }
 }

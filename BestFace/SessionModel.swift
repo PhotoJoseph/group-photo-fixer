@@ -533,6 +533,11 @@ final class SessionModel {
                 resultWasSaved = false
                 saveControl.photoEdited()
                 if rendered.skippedSwaps > 0 {
+                    choices = BestBaseSelector.choicesMatchingPicture(
+                        choices: choices,
+                        base: baseShotIndex,
+                        skippedPeople: Set(rendered.skippedPeople)
+                    )
                     note = "A face that didn't land in the right place was left unchanged."
                 }
             } else {
